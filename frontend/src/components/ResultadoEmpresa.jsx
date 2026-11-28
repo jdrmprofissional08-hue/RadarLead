@@ -13,22 +13,31 @@ const rotulosStatus = new Map([
 export default function ResultadoEmpresa({ empresa }) {
   const municipio = municipiosPorCodigo.get(empresa.municipio_ibge)
   const cnae = empresa.cnae_principal?.replace(/^(\d{4})(\d)(\d{2})$/, '$1-$2/$3')
-  const pontuacao = Number.isFinite(empresa.pontuacao)
-    ? `${formatoPontos.format(empresa.pontuacao)} ${empresa.pontuacao === 1 ? 'ponto' : 'pontos'}`
-    : indisponivel
+  const { pontuacao } = empresa
+  const pontuacaoFinita = Number.isFinite(pontuacao)
+  const naFaixa = pontuacaoFinita && pontuacao >= 0 && pontuacao <= 100
+  const pontos = pontuacaoFinita ? formatoPontos.format(pontuacao) : indisponivel
 
   return (
     <article className="rounded-xl border border-divisor bg-superficie p-4 shadow-xs sm:p-5">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1.5">
-        <h3 className="min-w-0 text-xl font-semibold wrap-break-word text-marinho">
+      <header className="space-y-3">
+        <h3 className="min-w-0 text-xl font-semibold wrap-anywhere text-marinho">
           {empresa.razao_social || 'Empresa sem nome informado'}
         </h3>
-        <p className="max-w-full rounded-md bg-acao-suave px-3 py-1.5 text-sm font-semibold wrap-break-word text-acao">
-          Pontuação: {pontuacao}
-        </p>
+        <div className="space-y-2 rounded-lg bg-acao-suave px-3 py-2.5 text-acao">
+          <p className="text-sm font-semibold wrap-anywhere">
+            Pontuação de compatibilidade: {pontos}{naFaixa ? ' de 100 pontos' : ''}
+          </p>
+          {naFaixa && (
+            <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-superficie ring-1 ring-controle">
+              <div className="h-full bg-acao" style={{ width: `${pontuacao}%` }} />
+            </div>
+          )}
+          {pontuacaoFinita && !naFaixa && <p className="text-sm">Valor fora da faixa esperada de 0 a 100 pontos.</p>}
+        </div>
       </header>
 
-      <dl className="mt-3 grid gap-2 rounded-lg bg-fundo px-3 py-2.5 text-sm sm:grid-cols-3">
+      <dl className="mt-3 grid gap-2 wrap-anywhere rounded-lg bg-fundo px-3 py-2.5 text-sm sm:grid-cols-3">
         <div>
           <dt className="mb-0.5 font-medium text-suave">CNAE principal</dt>
           <dd>{cnae || indisponivel}</dd>
@@ -49,11 +58,11 @@ export default function ResultadoEmpresa({ empresa }) {
         </div>
       </dl>
 
-      <h4 className="mt-3 text-sm font-semibold">Justificativas</h4>
+      <h4 className="mt-4 text-sm font-semibold">Por que esta empresa foi recomendada?</h4>
       {empresa.justificativas?.length > 0 ? (
-        <ul className="mt-1 list-disc pl-5 text-sm leading-5 text-suave">
+        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-suave">
           {empresa.justificativas.map((justificativa, indice) => (
-            <li key={indice}>{justificativa}</li>
+            <li key={indice} className="whitespace-pre-wrap wrap-anywhere">{justificativa}</li>
           ))}
         </ul>
       ) : (

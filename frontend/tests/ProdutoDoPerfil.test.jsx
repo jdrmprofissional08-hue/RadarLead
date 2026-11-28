@@ -465,6 +465,10 @@ it.each([
   expect(screen.getByText('Vínculo atual: Consultoria')).toBeInTheDocument()
   buscar()
   await screen.findByText(lead.razao_social)
+  const resultados = screen.getByRole('region', { name: 'Resultados da busca' })
+  expect(within(resultados).getByText(/A pontuação indica a compatibilidade com o perfil/)).toHaveTextContent(/elegível/)
+  expect(within(resultados).getByText('Pontuação de compatibilidade: 42 de 100 pontos')).toBeInTheDocument()
+  expect(within(resultados).queryByText(/lead (ruim|regular|excelente|quente|frio)/i)).not.toBeInTheDocument()
   expect(ultimaBusca()).toStrictEqual({
     nome: 'comercio', cnaes_desejados: ['6204000'], porte_desejado: 3, municipio_alvo_ibge: '5208707',
     peso_cnae: pesos[0], peso_porte: pesos[1], peso_localizacao: pesos[2],

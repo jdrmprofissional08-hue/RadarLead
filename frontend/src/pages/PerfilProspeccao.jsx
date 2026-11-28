@@ -79,6 +79,12 @@ export default function PerfilProspeccao() {
       {busca.etapa === 'concluida' && (
         <section aria-labelledby="titulo-resultados" className="mt-8 border-t border-divisor pt-6">
           <h2 id="titulo-resultados" className="text-2xl font-semibold tracking-tight text-marinho">Resultados da busca</h2>
+          {busca.resultados.length > 0 && (
+            <p className="mt-2 max-w-prose text-sm leading-relaxed text-suave">
+              A pontuação indica a compatibilidade com o perfil, sem estimar a chance de conversão.
+              Uma empresa pode ser elegível para a busca mesmo sem pontuar em todos os critérios.
+            </p>
+          )}
           <ListaResultados resultados={busca.resultados} />
         </section>
       )}
