@@ -30,6 +30,7 @@ function CadastroEmpresa() {
   const [tentativa, setTentativa] = useState(0)
   const [erros, setErros] = useState({})
   const [envio, setEnvio] = useState({ etapa: 'inicial' })
+  const emEnvio = useRef(false)
   const campoCnpj = useRef(null)
   const selecaoCnpj = useRef(null)
 
@@ -86,7 +87,7 @@ function CadastroEmpresa() {
 
   async function enviar(evento) {
     evento.preventDefault()
-    if (envio.etapa === 'salvando') return
+    if (emEnvio.current) return
     const validacao = validarEmpresa(dados)
     setErros(validacao.erros)
     const primeiroCampo = Object.keys(validacao.erros)[0]
@@ -96,6 +97,7 @@ function CadastroEmpresa() {
       return
     }
 
+    emEnvio.current = true
     setEnvio({ etapa: 'salvando' })
     try {
       const empresa = await salvarEmpresa(validacao.dados)
@@ -104,6 +106,8 @@ function CadastroEmpresa() {
       setEnvio({ etapa: 'sucesso' })
     } catch (erro) {
       setEnvio({ etapa: 'erro', mensagem: erro.message })
+    } finally {
+      emEnvio.current = false
     }
   }
 

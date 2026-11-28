@@ -208,3 +208,42 @@ it.each(['rede', 'resposta inválida'])('preserva os campos após %s e recupera 
   render(<MinhaEmpresa />)
   expect(await screen.findByDisplayValue('09.999.999/0001-07')).toHaveAttribute('name', 'cnpj')
 })
+
+it('bloqueia dois submits de empresa na mesma tarefa e libera a guarda após conflito', async () => {
+  const pendente = Promise.withResolvers()
+  const cadastro = { ...empresa, cnpj: '09999999000107' }
+  fetch.mockResolvedValueOnce(resposta(200, cadastro))
+  render(<MinhaEmpresa />)
+  const botao = await screen.findByRole('button', { name: 'Salvar empresa' })
+  const form = botao.closest('form')
+  fetch.mockImplementation((url, opcoes) => opcoes.method === 'PUT'
+    ? pendente.promise : Promise.resolve(resposta(200, { produtos: [] })))
+  preencher('Nome da empresa', ' Nome atualizado ')
+  const puts = () => fetch.mock.calls.filter(([, opcoes]) => opcoes.method === 'PUT')
+
+  act(() => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    expect(botao).toBeEnabled()
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  })
+
+  expect(puts()).toEqual([[endpoint, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome: 'Nome atualizado', cnpj: cadastro.cnpj, email: cadastro.email }),
+  }]])
+  expect(botao).toBeDisabled()
+  expect(within(form).getByRole('status')).toHaveTextContent('Salvando empresa')
+  expect(screen.queryByText(/salvos com sucesso/)).not.toBeInTheDocument()
+  await act(async () => pendente.resolve(resposta(409, { erro: { codigo: 'duplicado' } })))
+  expect(screen.getByRole('alert')).toHaveTextContent(/já está em uso/)
+  expect(screen.getByLabelText('CNPJ')).toHaveValue('09.999.999/0001-07')
+  expect(screen.getByLabelText('Nome da empresa')).toHaveValue(' Nome atualizado ')
+  expect(botao).toBeEnabled()
+
+  fetch.mockResolvedValueOnce(resposta(200, { ...cadastro, nome: 'Nome confirmado' }))
+  salvar()
+  expect(await screen.findByDisplayValue('Nome confirmado')).toBeInTheDocument()
+  expect(screen.getByText('Dados da empresa salvos com sucesso.')).toBeInTheDocument()
+  expect(screen.getByLabelText('CNPJ')).toHaveValue('09.999.999/0001-07')
+  expect(puts()).toHaveLength(2)
+})

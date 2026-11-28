@@ -587,3 +587,73 @@ it.each(['422', 'rede', 'inválida'])('descarta a origem anterior após falha %s
   expect(blocoOrigem()).toHaveTextContent('33 km')
   expect(screen.getByText(confirmarAlteracao)).toBeInTheDocument()
 })
+
+it('bloqueia dois submits de prospecção na mesma tarefa e permite nova busca após sucesso', async () => {
+  abrir()
+  const pendente = Promise.withResolvers()
+  enviar.mockReturnValueOnce(pendente.promise)
+  const botao = screen.getByRole('button', { name: 'Buscar empresas' })
+  const form = botao.closest('form')
+
+  act(() => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    expect(botao).toBeEnabled()
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  })
+
+  expect(enviar).toHaveBeenCalledExactlyOnceWith({
+    nome: 'comercio', cnaes_desejados: ['6204000'], porte_desejado: 3,
+    municipio_alvo_ibge: '5208707', peso_cnae: 50, peso_porte: 25, peso_localizacao: 25,
+  })
+  expect(botao).toBeDisabled()
+  expect(screen.getByText('Buscando empresas…')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Resultados da busca' })).not.toBeInTheDocument()
+  await act(async () => pendente.resolve(resposta(201, { perfil, leads: [lead] })))
+  expect(screen.getByText(lead.razao_social)).toBeInTheDocument()
+  expect(botao).toBeEnabled()
+  buscar()
+  await screen.findByText(lead.razao_social)
+  expect(enviar).toHaveBeenCalledTimes(2)
+})
+
+it.each(['sucesso', 'erro'])('ignora %s antigo sem liberar a busca vigente', async (desfecho) => {
+  abrir()
+  await consultarVinculado()
+  configurarOrigem()
+  escolher(13)
+  const anterior = Promise.withResolvers()
+  const vigente = Promise.withResolvers()
+  enviar.mockReturnValueOnce(anterior.promise).mockReturnValueOnce(vigente.promise)
+  buscar()
+  expect(enviar).toHaveBeenCalledTimes(1)
+
+  preencher('Latitude', '10')
+  buscar()
+  expect(enviar).toHaveBeenCalledTimes(2)
+  expect(ultimaBusca()).toEqual(expect.objectContaining({
+    produto_id: 13, origem: { latitude: 10, longitude: -47.944 },
+  }))
+
+  await act(async () => anterior.resolve(desfecho === 'sucesso'
+    ? resposta(201, { perfil: { ...perfil, produto_id: 13 }, leads: [lead], origem: origemA })
+    : resposta(422, { erro: { codigo: 'referencia_inexistente', mensagem: 'Erro antigo' } })))
+
+  const botao = screen.getByRole('button', { name: 'Buscar empresas' })
+  expect(botao).toBeDisabled()
+  expect(screen.getByText('Buscando empresas…')).toBeInTheDocument()
+  expect(screen.queryByText('Erro antigo')).not.toBeInTheDocument()
+  expect(screen.queryByText(confirmarAlteracao)).not.toBeInTheDocument()
+  expect(screen.getByText('Associação pendente.')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Resultados da busca' })).not.toBeInTheDocument()
+  expect(blocoOrigem()).not.toBeInTheDocument()
+  fireEvent.submit(botao.closest('form'))
+  expect(enviar).toHaveBeenCalledTimes(2)
+
+  await act(async () => vigente.resolve(resposta(201, {
+    perfil: { ...perfil, produto_id: 13 }, leads: [], origem: origemB,
+  })))
+  expect(screen.getByText(confirmarAlteracao)).toBeInTheDocument()
+  expect(screen.getByText('Nenhuma empresa encontrada', { selector: '.sr-only' })).toBeInTheDocument()
+  expect(blocoOrigem()).toHaveTextContent('33 km')
+  expect(screen.getByRole('button', { name: 'Buscar empresas' })).toBeEnabled()
+})

@@ -9,20 +9,22 @@ const formatoOrigem = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits:
 
 export default function PerfilProspeccao() {
   const [busca, setBusca] = useState({ etapa: 'inicial' })
-  const buscaAtual = useRef(0)
+  const buscaAtual = useRef(null)
   const { modo, buscarEmpresas } = obterServicoProspeccao()
 
   const associacao = useProdutoDoPerfil()
 
   function invalidarBusca() {
-    buscaAtual.current += 1
+    buscaAtual.current = null
     setBusca({ etapa: 'inicial' })
   }
 
   async function buscar(dados) {
+    if (buscaAtual.current !== null) return
     const perfil = modo === 'http' ? associacao.preparar(dados) : dados
     if (!perfil) return
-    const idBusca = ++buscaAtual.current
+    const idBusca = Symbol()
+    buscaAtual.current = idBusca
     setBusca({ etapa: 'carregando' })
 
     try {
@@ -43,6 +45,8 @@ export default function PerfilProspeccao() {
             : 'Não foi possível concluir a busca pela API. Tente novamente.'
         setBusca({ etapa: 'erro', mensagem })
       }
+    } finally {
+      if (idBusca === buscaAtual.current) buscaAtual.current = null
     }
   }
 
