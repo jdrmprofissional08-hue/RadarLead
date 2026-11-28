@@ -359,14 +359,16 @@ it('ignora resposta antiga após alterar origem durante a busca', async () => {
   preencher('Latitude', '10')
   expect(screen.getByText('Vínculo atual: Consultoria')).toBeInTheDocument()
   enviar.mockReturnValueOnce(resposta(201, {
-    perfil, leads: [{ ...lead, razao_social: 'Lead da origem nova' }],
+    perfil, leads: [{ ...lead, razao_social: 'Lead da origem nova' }], origem: origemB,
   }))
   buscar()
   expect(ultimaBusca().origem.latitude).toBe(10)
   await screen.findByText('Lead da origem nova')
-  await act(async () => antiga.resolve(resposta(201, { perfil, leads: [lead] })))
+  await act(async () => antiga.resolve(resposta(201, { perfil, leads: [lead], origem: origemA })))
   expect(screen.queryByText(lead.razao_social)).not.toBeInTheDocument()
   expect(screen.getByText('Lead da origem nova')).toBeInTheDocument()
+  expect(blocoOrigem()).toHaveTextContent('33 km')
+  expect(blocoOrigem()).not.toHaveTextContent('130 km')
 })
 
 it.each([400, 503, 'rede'])('preserva as coordenadas e o raio após falha HTTP %s', async (status) => {
@@ -392,6 +394,7 @@ it('informa a limitação do modo simulado sem consultar localização nem exibi
   await screen.findByText(/Empresa Exemplo Gama/)
   expect(screen.queryByText(/distância/i)).not.toBeInTheDocument()
   expect(fetch).not.toHaveBeenCalled()
+  expect(blocoOrigem()).not.toBeInTheDocument()
 })
 
 it.each([
@@ -475,4 +478,112 @@ it.each([
     origem: { latitude: 0, longitude: -12.5 },
     ...(produto !== undefined && { produto_id: produto }),
   })
+})
+
+const origemA = { latitude: 0, longitude: -47.94412345678912, raio_km: 130 }
+const origemB = { latitude: 10, longitude: 0, raio_km: 33 }
+const blocoOrigem = () => screen.queryByRole('region', { name: 'Origem utilizada nesta prospecção' })
+
+it('mostra uma origem retornada por execução, preservando precisão, pesos e vínculo', async () => {
+  abrir()
+  await consultarVinculado()
+  configurarOrigem()
+  enviar.mockReturnValueOnce(resposta(201, {
+    id: 1, perfil, origem: origemA,
+    leads: [lead, { ...lead, cnpj: '12345678000270', razao_social: 'Segundo lead' }],
+  }))
+  buscar()
+  await screen.findByText(lead.razao_social)
+  expect(ultimaBusca().origem).toStrictEqual({ latitude: -18.1656, longitude: -47.944 })
+  const bloco = blocoOrigem()
+  expect(within(bloco).getByRole('heading', { level: 3 })).toBeInTheDocument()
+  expect(bloco).toHaveTextContent('Latitude0')
+  expect(bloco).toHaveTextContent('Longitude-47,94412345678912')
+  expect(bloco).toHaveTextContent('Raio utilizado130 km')
+  fireEvent.click(screen.getByRole('button', { name: 'Modo avançado' }))
+  expect(blocoOrigem()).toBe(bloco)
+  expect(screen.getByLabelText('CNAE')).toHaveValue(50)
+  expect(screen.getByLabelText('Porte')).toHaveValue(25)
+  expect(screen.getByRole('spinbutton', { name: 'Município-alvo' })).toHaveValue(25)
+  expect(screen.getByText('Vínculo atual: Consultoria')).toBeInTheDocument()
+  expect(enviar).toHaveBeenCalledTimes(1)
+  preencher('Longitude', '0')
+  expect(blocoOrigem()).not.toBeInTheDocument()
+  expect(screen.queryByText(lead.razao_social)).not.toBeInTheDocument()
+  expect(screen.getByLabelText('CNAE')).toHaveValue(50)
+  expect(screen.getByText('Vínculo atual: Consultoria')).toBeInTheDocument()
+})
+
+it.each([origemB, undefined])('substitui uma origem concluída por %j', async (nova) => {
+  abrir()
+  configurarOrigem()
+  enviar.mockReturnValueOnce(resposta(201, { perfil, leads: [lead], origem: origemA }))
+  buscar()
+  await screen.findByText(lead.razao_social)
+  expect(blocoOrigem()).toHaveTextContent('130 km')
+  preencher('Latitude', '10')
+  expect(blocoOrigem()).not.toBeInTheDocument()
+  enviar.mockReturnValueOnce(resposta(201, { perfil, leads: [], origem: nova }))
+  buscar()
+  const resultados = await screen.findByRole('region', { name: 'Resultados da busca' })
+  expect(within(resultados).getByText('Nenhuma empresa encontrada')).toBeInTheDocument()
+  expect(within(resultados).queryByRole('article')).not.toBeInTheDocument()
+  if (nova) {
+    expect(blocoOrigem()).toHaveTextContent('Longitude0')
+    expect(blocoOrigem()).toHaveTextContent('33 km')
+    expect(blocoOrigem()).not.toHaveTextContent('130 km')
+  } else {
+    expect(blocoOrigem()).not.toBeInTheDocument()
+  }
+})
+
+it('ignora origem inválida no sucesso do backend', async () => {
+  abrir()
+  configurarOrigem()
+  enviar.mockReturnValueOnce(resposta(201, { perfil, leads: [lead], origem: { ...origemA, raio_km: '130' } }))
+  buscar()
+  await screen.findByText(lead.razao_social)
+  expect(blocoOrigem()).not.toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('não restaura a origem quando a resposta pendente chega depois da edição e antes de outra busca', async () => {
+  abrir()
+  configurarOrigem()
+  const anterior = Promise.withResolvers()
+  enviar.mockReturnValueOnce(anterior.promise)
+  buscar()
+  expect(screen.getByText('Buscando empresas…')).toBeInTheDocument()
+  preencher('Latitude', '10')
+  await act(async () => anterior.resolve(resposta(201, { perfil, leads: [lead], origem: origemA })))
+  expect(blocoOrigem()).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Resultados da busca' })).not.toBeInTheDocument()
+})
+
+it.each(['422', 'rede', 'inválida'])('descarta a origem anterior após falha %s e permite recuperação', async (falha) => {
+  abrir()
+  await consultarVinculado()
+  configurarOrigem()
+  enviar.mockReturnValueOnce(resposta(201, { perfil, leads: [lead], origem: origemA }))
+  buscar()
+  await screen.findByText(lead.razao_social)
+  expect(blocoOrigem()).toBeInTheDocument()
+  escolher(13)
+  if (falha === 'rede') enviar.mockRejectedValueOnce(new TypeError('offline'))
+  else if (falha === '422') enviar.mockReturnValueOnce(resposta(422, { origem: origemB, erro: {
+    codigo: 'referencia_inexistente', mensagem: 'Referência inexistente',
+  } }))
+  else enviar.mockReturnValueOnce(resposta(201, { origem: origemB }))
+  buscar()
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    falha === 'rede' ? /conectar à API/ : falha === '422' ? /Referência inexistente/ : /resposta de prospecção inválida/,
+  )
+  expect(blocoOrigem()).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Latitude')).toHaveValue('-18,1656')
+  expect(campoProduto()).toHaveValue('13')
+  enviar.mockReturnValueOnce(resposta(201, { perfil: { ...perfil, produto_id: 13 }, leads: [lead], origem: origemB }))
+  buscar()
+  await screen.findByText(lead.razao_social)
+  expect(blocoOrigem()).toHaveTextContent('33 km')
+  expect(screen.getByText(confirmarAlteracao)).toBeInTheDocument()
 })

@@ -1,7 +1,19 @@
+import { coordenadasValidas } from '../utils/origemProspeccao.js'
 import { adaptarVinculoPerfil } from './perfisHttp.js'
 import { obterUrlApi } from './urlApi.js'
 
 const erroResposta = 'A API retornou uma resposta de prospecção inválida.'
+
+function normalizarOrigemEfetiva(origem) {
+  if (!origem || typeof origem !== 'object' || Array.isArray(origem)) return undefined
+
+  const { latitude, longitude, raio_km } = origem
+  // O pipeline em uso aplica o teto de 350 km também ao raio herdado.
+  if (!coordenadasValidas([latitude, longitude]) ||
+      !Number.isFinite(raio_km) || raio_km <= 0 || raio_km > 350) return undefined
+
+  return { latitude, longitude, raio_km }
+}
 
 export class ErroProspeccaoHttp extends Error {}
 
@@ -49,5 +61,11 @@ export async function buscarEmpresasHttp(perfil) {
     } = lead
     return { cnpj, razao_social, pontuacao, justificativas, cnae_principal, porte, porte_descricao, municipio_ibge, status }
   })
-  return { leads, perfil: adaptarVinculoPerfil(dados.perfil) }
+  const origem = normalizarOrigemEfetiva(dados.origem)
+  return {
+    leads,
+    perfil: adaptarVinculoPerfil(dados.perfil),
+    ...(Number.isSafeInteger(dados.id) && dados.id > 0 && { id: dados.id }),
+    ...(origem && { origem }),
+  }
 }

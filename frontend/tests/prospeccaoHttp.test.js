@@ -112,3 +112,37 @@ describe('Seleção da origem da busca', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 })
+
+describe('Origem efetiva da execução', () => {
+  const valida = { latitude: 0, longitude: 0, raio_km: 20.125 }
+
+  it.each([
+    valida,
+    { latitude: -90, longitude: 180, raio_km: 350 },
+    { latitude: 90, longitude: -180, raio_km: 0.0001 },
+  ])('preserva a origem efetiva %j e o ID sem alterar o pedido', async (origem) => {
+    const pedido = { ...perfil, origem: { latitude: 1, longitude: 2 } }
+    responder(201, { id: 42, leads: [lead], origem: { ...origem, metodo: 'campo ignorado' } })
+    await expect(buscarEmpresasHttp(pedido)).resolves.toStrictEqual({ id: 42, leads: [lead], perfil: null, origem })
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toStrictEqual(pedido)
+  })
+
+  it.each([
+    null, [], '1', true, {}, { latitude: 1, longitude: 2 },
+    { ...valida, latitude: '0' }, { ...valida, longitude: false },
+    { ...valida, latitude: null }, { ...valida, longitude: '' },
+    { ...valida, latitude: 90.01 }, { ...valida, longitude: -180.01 },
+    { ...valida, raio_km: 0 }, { ...valida, raio_km: -1 }, { ...valida, raio_km: 350.01 },
+    { ...valida, raio_km: null }, { ...valida, raio_km: '20.125' },
+  ])('omite metadados inválidos %j e preserva os leads', async (origem) => {
+    responder(201, { leads: [lead], origem })
+    await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual({ leads: [lead], perfil: null })
+  })
+
+  it('ignora valores não finitos na normalização, sem serializá-los como JSON', async () => {
+    for (const origem of [{ ...valida, latitude: NaN }, { ...valida, longitude: Infinity }, { ...valida, raio_km: Infinity }]) {
+      fetch.mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ leads: [lead], origem }) })
+      await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual({ leads: [lead], perfil: null })
+    }
+  })
+})
