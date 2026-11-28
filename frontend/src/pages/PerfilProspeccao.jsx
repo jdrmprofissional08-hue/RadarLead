@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router'
 import useProdutoDoPerfil from '../components/useProdutoDoPerfil.js'
 import FormularioPerfil from '../components/FormularioPerfil.jsx'
 import ListaResultados from '../components/ListaResultados.jsx'
@@ -7,12 +8,12 @@ import { ErroProspeccaoHttp } from '../services/prospeccaoHttp.js'
 
 const formatoOrigem = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits: 21 })
 
-export default function PerfilProspeccao() {
+export default function PerfilProspeccao({ perfilInicial, produtosIniciais }) {
   const [busca, setBusca] = useState({ etapa: 'inicial' })
   const buscaAtual = useRef(null)
   const { modo, buscarEmpresas } = obterServicoProspeccao()
 
-  const associacao = useProdutoDoPerfil()
+  const associacao = useProdutoDoPerfil(perfilInicial, produtosIniciais)
 
   function invalidarBusca() {
     buscaAtual.current = null
@@ -60,7 +61,14 @@ export default function PerfilProspeccao() {
         {modo === 'http' && 'Busca pela API do RadarLead. No modo demo do servidor, os dados são fictícios.'}
         {modo !== 'simulado' && modo !== 'http' && 'Modo de busca inválido. Verifique a configuração.'}
       </p>
+      {perfilInicial && (
+        <div className="mt-4">
+          <Link to="/perfis" className="inline-flex min-h-11 items-center font-semibold text-acao underline">Voltar aos perfis salvos</Link>
+          <p className="text-sm text-suave">Critérios carregados de {perfilInicial.nome}. Revise-os antes de buscar. A origem começa com a configuração do servidor.</p>
+        </div>
+      )}
       <FormularioPerfil
+        perfilInicial={perfilInicial}
         onBuscar={buscar}
         modo={modo}
         associacao={modo === 'http' ? associacao : null}

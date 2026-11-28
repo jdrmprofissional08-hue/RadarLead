@@ -9,6 +9,7 @@ import PesosPerfil from './PesosPerfil.jsx'
 import {
   criterios,
   portesPerfil,
+  totalizarPesos,
   validarPerfil,
 } from '../utils/perfilProspeccao.js'
 
@@ -23,17 +24,18 @@ function ErroCampo({ campo, mensagem }) {
   )
 }
 
-export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associacao, modo }) {
+export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associacao, modo, perfilInicial }) {
   const [configuracaoOrigem, setConfiguracaoOrigem] = useState(origemInicial)
   const catalogo = useCatalogoCoordenadas(modo === 'http' && configuracaoOrigem.modo === 'municipio')
-  const [nome, setNome] = useState('')
-  const [cnaes, setCnaes] = useState([])
-  const [porte, setPorte] = useState('')
-  const [municipio, setMunicipio] = useState('')
+  const [nome, setNome] = useState(perfilInicial?.nome ?? '')
+  const [cnaes, setCnaes] = useState(perfilInicial?.cnaes_desejados ?? [])
+  const [porte, setPorte] = useState(perfilInicial ? String(perfilInicial.porte_desejado) : '')
+  const [municipio, setMunicipio] = useState(perfilInicial?.municipio_alvo_ibge ?? '')
   const [pesos, setPesos] = useState(() => Object.fromEntries(
-    criterios.map(({ chave, inicial }) => [chave, inicial]),
+    criterios.map(({ chave, inicial }) => [chave, perfilInicial ? String(perfilInicial[chave]) : inicial]),
   ))
   const [erros, setErros] = useState({})
+  const porteIndisponivel = porte !== '' && !portesPerfil.some(({ codigo }) => String(codigo) === porte)
 
 
   function atributosCampo(campo, ajuda) {
@@ -132,6 +134,7 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associ
             className={estiloCampo}
           >
             <option value="">Selecione o porte</option>
+            {porteIndisponivel && <option value={porte}>Código salvo {porte} (selecione um porte disponível)</option>}
             {portesPerfil.map(({ codigo, rotulo }) => (
               <option key={codigo} value={codigo}>{rotulo}</option>
             ))}
@@ -167,7 +170,13 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associ
         }}
       />
 
+      {perfilInicial && totalizarPesos(pesos) !== 100 && (
+        <p role="status" className="text-sm font-medium text-erro">
+          Para buscar com este perfil, ajuste os pesos para números inteiros de 0 a 100 com soma 100. Os valores originais continuam nos perfis salvos.
+        </p>
+      )}
       <PesosPerfil
+        iniciarAvancado={!!perfilInicial && totalizarPesos(pesos) !== 100}
         pesos={pesos}
         erros={erros}
         atributosCampo={atributosCampo}

@@ -22,8 +22,8 @@ const configuracoes = [
   },
 ]
 
-export default function PesosPerfil({ pesos, erros, atributosCampo, estiloCampo, renderizarErro, onEditar, onEscolher }) {
-  const [avancado, setAvancado] = useState(false)
+export default function PesosPerfil({ pesos, erros, atributosCampo, estiloCampo, renderizarErro, onEditar, onEscolher, iniciarAvancado = false }) {
+  const [avancado, setAvancado] = useState(iniciarAvancado)
   const total = totalizarPesos(pesos)
   const ativa = configuracoes.find((configuracao) =>
     criterios.every(({ chave }) => Number(pesos[chave]) === Number(configuracao.pesos[chave])))

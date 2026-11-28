@@ -14,6 +14,8 @@ export default function MenuPrincipal() {
             { caminho: '/', rotulo: 'Início' },
             { caminho: '/minha-empresa', rotulo: 'Minha empresa' },
             { caminho: '/perfil', rotulo: 'Perfil de Prospecção' },
+            { caminho: '/perfis', rotulo: 'Perfis salvos' },
+            { caminho: '/historico', rotulo: 'Histórico' },
           ].map(({ caminho, rotulo }) => (
             <li key={caminho}>
               <NavLink

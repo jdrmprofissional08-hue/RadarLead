@@ -43,7 +43,18 @@ export async function buscarEmpresasHttp(perfil) {
     throw new ErroProspeccaoHttp(erroResposta)
   }
 
-  const leads = dados.leads.map((lead) => {
+  const leads = adaptarLeads(dados.leads)
+  const origem = normalizarOrigemEfetiva(dados.origem)
+  return {
+    leads,
+    perfil: adaptarVinculoPerfil(dados.perfil),
+    ...(Number.isSafeInteger(dados.id) && dados.id > 0 && { id: dados.id }),
+    ...(origem && { origem }),
+  }
+}
+
+export function adaptarLeads(leads) {
+  return leads.map((lead) => {
     if (
       !lead || typeof lead.cnpj !== 'string' || typeof lead.razao_social !== 'string' ||
       !Number.isFinite(lead.pontuacao) || !Array.isArray(lead.justificativas) ||
@@ -61,11 +72,4 @@ export async function buscarEmpresasHttp(perfil) {
     } = lead
     return { cnpj, razao_social, pontuacao, justificativas, cnae_principal, porte, porte_descricao, municipio_ibge, status }
   })
-  const origem = normalizarOrigemEfetiva(dados.origem)
-  return {
-    leads,
-    perfil: adaptarVinculoPerfil(dados.perfil),
-    ...(Number.isSafeInteger(dados.id) && dados.id > 0 && { id: dados.id }),
-    ...(origem && { origem }),
-  }
 }

@@ -21,14 +21,14 @@ export default function PesquisaCnae({ selecionados, onAlterar, atributos, estil
             <li key={codigo} className="max-w-full">
               <button
                 type="button"
-                aria-label={`Remover CNAE ${codigo}, ${cnaesPorCodigo.get(codigo).descricao}`}
+                aria-label={`Remover CNAE ${codigo}, ${cnaesPorCodigo.get(codigo)?.descricao ?? 'Código salvo'}`}
                 onClick={() => {
                   document.getElementById(atributos.id)?.focus()
                   onAlterar(selecionados.filter((atual) => atual !== codigo))
                 }}
                 className="min-h-11 rounded-lg bg-fundo px-3 py-2 text-left text-sm text-texto hover:bg-acao-suave hover:text-acao"
               >
-                <strong>{formatarCnae(codigo)}</strong> · {cnaesPorCodigo.get(codigo).descricao} <span aria-hidden="true">×</span>
+                <strong>{formatarCnae(codigo)}</strong> · {cnaesPorCodigo.get(codigo)?.descricao ?? 'Código salvo'} <span aria-hidden="true">×</span>
               </button>
             </li>
           ))}

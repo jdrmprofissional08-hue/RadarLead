@@ -4,6 +4,7 @@ import { municipiosPorCodigo, pesquisarMunicipios } from '../utils/pesquisaMunic
 export default function PesquisaMunicipio({ atributos, codigo, estiloCampo, onAlterar, rotulo = 'Município-alvo',
   rotuloLista = 'Sugestões de municípios', rotuloRemocao = 'município' }) {
   const selecionado = municipiosPorCodigo.get(codigo)
+  const descricao = selecionado ? `${selecionado.nome} (${selecionado.uf})` : `código salvo ${codigo}`
   return (
     <CampoPesquisa
       atributos={atributos}
@@ -16,17 +17,17 @@ export default function PesquisaMunicipio({ atributos, codigo, estiloCampo, onAl
       renderizarOpcao={({ nome, uf, codigo: ibge }) => <><strong>{nome} ({uf})</strong><span>{ibge}</span></>}
       onSelecionar={onAlterar}
     >
-      {selecionado && (
+      {codigo && (
         <button
           type="button"
-          aria-label={`Remover ${rotuloRemocao} ${selecionado.nome} (${selecionado.uf})`}
+          aria-label={`Remover ${rotuloRemocao} ${descricao}`}
           onClick={() => {
             document.getElementById(atributos.id)?.focus()
             onAlterar('')
           }}
           className="mt-3 min-h-11 max-w-full rounded-lg bg-fundo px-3 py-2 text-left text-sm text-texto hover:bg-acao-suave hover:text-acao"
         >
-          {selecionado.nome} ({selecionado.uf}) <span aria-hidden="true">×</span>
+          {descricao} <span aria-hidden="true">×</span>
         </button>
       )}
     </CampoPesquisa>

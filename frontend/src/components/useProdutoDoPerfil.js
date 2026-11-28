@@ -10,8 +10,10 @@ function normalizarNome(nome) {
   return nome.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 }
 
-export default function useProdutoDoPerfil() {
-  const [consulta, setConsulta] = useState(inicial)
+export default function useProdutoDoPerfil(perfilInicial, produtosIniciais) {
+  const [consulta, setConsulta] = useState(() => perfilInicial
+    ? { etapa: 'pronta', perfil: perfilInicial, produtos: produtosIniciais }
+    : inicial)
   const [intencao, setIntencao] = useState(manter)
   const [confirmado, setConfirmado] = useState(null)
   const [aviso, setAviso] = useState(null)
