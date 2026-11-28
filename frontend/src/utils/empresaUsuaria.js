@@ -1,5 +1,18 @@
 export const empresaVazia = { nome: '', cnpj: '', email: '' }
 
+function normalizarCnpj(cnpj) {
+  return cnpj.trim().replace(/[./-]/g, '')
+}
+
+export function formatarCnpj(entrada) {
+  const digitos = normalizarCnpj(entrada)
+  if (!/^[0-9]{0,14}$/.test(digitos)) return entrada
+
+  return [digitos.slice(0, 2), digitos.slice(2, 5), digitos.slice(5, 8),
+    digitos.slice(8, 12), digitos.slice(12)]
+    .reduce((texto, trecho, indice) => trecho ? texto + ['', '.', '.', '/', '-'][indice] + trecho : texto, '')
+}
+
 function cnpjValido(cnpj) {
   if (!/^\d{14}$/.test(cnpj) || /^(\d)\1+$/.test(cnpj)) return false
 
@@ -19,7 +32,7 @@ function cnpjValido(cnpj) {
 export function validarEmpresa({ nome, cnpj, email }) {
   const dados = {
     nome: nome.trim(),
-    cnpj: cnpj.trim().replace(/[./-]/g, ''),
+    cnpj: normalizarCnpj(cnpj),
     email: email.trim(),
   }
   const erros = {}

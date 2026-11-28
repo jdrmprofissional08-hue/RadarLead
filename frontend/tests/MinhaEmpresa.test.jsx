@@ -6,6 +6,7 @@ import App from '../src/App.jsx'
 import MinhaEmpresa from '../src/pages/MinhaEmpresa.jsx'
 
 const empresa = { id: 42, nome: 'Empresa de teste', cnpj: '12345678000195', email: 'contato@example.org' }
+const cnpjFormatado = '12.345.678/0001-95'
 const ausente = { erro: { codigo: 'nao_encontrado', mensagem: 'Empresa usuária não cadastrada.' } }
 const endpoint = 'http://localhost:8001/api/empresa-usuaria'
 
@@ -44,7 +45,7 @@ it('abre Minha empresa pelo menu, mostra o aviso e consulta o cadastro existente
   expect(screen.getByRole('heading', { name: 'Minha empresa' })).toBeInTheDocument()
   expect(screen.getByText('Modo demonstração — sem autenticação de usuários')).toBeInTheDocument()
   expect(await screen.findByDisplayValue(empresa.nome)).toBeInTheDocument()
-  expect(screen.getByLabelText('CNPJ')).toHaveValue(empresa.cnpj)
+  expect(screen.getByLabelText('CNPJ')).toHaveValue(cnpjFormatado)
   expect(screen.getByLabelText('E-mail')).toHaveValue(empresa.email)
   expect(fetch).toHaveBeenNthCalledWith(1, endpoint, expect.objectContaining({ method: 'GET' }))
 })
@@ -77,18 +78,19 @@ it('envia CNPJ normalizado sem ID e só confirma a criação após o PUT 201', a
   await act(async () => { gravacao.resolve(resposta(201, empresa)) })
   expect(screen.getByText('Dados da empresa salvos com sucesso.')).toBeInTheDocument()
   expect(screen.queryByText(/Nenhuma empresa cadastrada/)).not.toBeInTheDocument()
-  expect(screen.getByLabelText('CNPJ')).toHaveValue(empresa.cnpj)
+  expect(screen.getByLabelText('CNPJ')).toHaveValue(cnpjFormatado)
 })
 
 it('permite atualizar com PUT 200 e usa os dados devolvidos pelo servidor', async () => {
   fetch.mockResolvedValueOnce(resposta(200, empresa))
     .mockResolvedValueOnce(resposta(200, { produtos: [] }))
-    .mockResolvedValueOnce(resposta(200, { ...empresa, nome: 'Nome confirmado' }))
+    .mockResolvedValueOnce(resposta(200, { ...empresa, nome: 'Nome confirmado', cnpj: '09999999000107' }))
   render(<MinhaEmpresa />)
   await screen.findByDisplayValue(empresa.nome)
   preencher('Nome da empresa', 'Nome atualizado')
   salvar()
   expect(await screen.findByDisplayValue('Nome confirmado')).toBeInTheDocument()
+  expect(screen.getByLabelText('CNPJ')).toHaveValue('09.999.999/0001-07')
   expect(screen.getByText('Dados da empresa salvos com sucesso.')).toBeInTheDocument()
 })
 
@@ -156,4 +158,53 @@ it.each(['', 'simulado'])('informa que o cadastro exige a API no modo %j', (modo
   expect(screen.getByText(/O cadastro real exige a API/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Salvar empresa' })).not.toBeInTheDocument()
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('formata a entrada progressiva, inclusive ao receber dígitos de uma vez, e permite esvaziar', async () => {
+  fetch.mockResolvedValueOnce(resposta(404, ausente))
+  render(<MinhaEmpresa />)
+  const cnpj = await screen.findByLabelText('CNPJ')
+  for (const [valor, formatado] of [['0', '0'], ['012', '01.2'], ['09999999000107', '09.999.999/0001-07'], ['', '']]) {
+    preencher('CNPJ', valor)
+    expect(cnpj).toHaveValue(formatado)
+  }
+})
+
+it.each(['09999999000107A', '099999990001071'])('preserva a entrada inválida %s e bloqueia seu envio', async (valor) => {
+  fetch.mockResolvedValueOnce(resposta(404, ausente))
+  render(<MinhaEmpresa />)
+  await screen.findByLabelText('CNPJ')
+  preencherEmpresa()
+  preencher('CNPJ', valor)
+  salvar()
+  expect(screen.getByLabelText('CNPJ')).toHaveValue(valor)
+  expect(screen.getByLabelText('CNPJ')).toHaveAccessibleDescription(/dígitos verificadores/)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it.each(['rede', 'resposta inválida'])('preserva os campos após %s e recupera com CNPJ confirmado e zero inicial', async (falha) => {
+  fetch.mockResolvedValueOnce(resposta(404, ausente))
+  if (falha === 'rede') fetch.mockRejectedValueOnce(new TypeError('offline'))
+  else fetch.mockResolvedValueOnce(resposta(201, { cnpj: empresa.cnpj }))
+  const confirmada = { ...empresa, cnpj: '09999999000107' }
+  fetch.mockResolvedValueOnce(resposta(201, confirmada))
+  const { unmount } = render(<MinhaEmpresa />)
+  await screen.findByLabelText('CNPJ')
+  preencherEmpresa()
+  preencher('CNPJ', confirmada.cnpj)
+  salvar()
+  expect(await screen.findByRole('alert')).toHaveTextContent(falha === 'rede' ? /conectar à API/ : /dados inesperados/)
+  expect(screen.getByLabelText('Nome da empresa')).toHaveValue(' Empresa de teste ')
+  expect(screen.getByLabelText('E-mail')).toHaveValue(empresa.email)
+  expect(screen.getByLabelText('CNPJ')).toHaveValue('09.999.999/0001-07')
+  salvar()
+  expect(await screen.findByText('Dados da empresa salvos com sucesso.')).toBeInTheDocument()
+  expect(fetch).toHaveBeenCalledWith(endpoint, expect.objectContaining({
+    method: 'PUT', body: JSON.stringify({ nome: empresa.nome, cnpj: confirmada.cnpj, email: empresa.email }),
+  }))
+  expect(screen.getByLabelText('CNPJ')).toHaveValue('09.999.999/0001-07')
+  unmount()
+  fetch.mockResolvedValueOnce(resposta(200, confirmada))
+  render(<MinhaEmpresa />)
+  expect(await screen.findByDisplayValue('09.999.999/0001-07')).toHaveAttribute('name', 'cnpj')
 })

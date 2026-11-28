@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import ProdutosEmpresa from '../components/ProdutosEmpresa.jsx'
 import { consultarEmpresa, salvarEmpresa } from '../services/empresaUsuariaHttp.js'
-import { empresaVazia, validarEmpresa } from '../utils/empresaUsuaria.js'
+import { empresaVazia, formatarCnpj, validarEmpresa } from '../utils/empresaUsuaria.js'
 
 const campos = [
   { chave: 'nome', rotulo: 'Nome da empresa', autoComplete: 'organization', maxLength: 200 },
@@ -9,18 +9,74 @@ const campos = [
   { chave: 'email', rotulo: 'E-mail', type: 'email', autoComplete: 'email', maxLength: 254 },
 ]
 
+function dadosDoFormulario(empresa) {
+  return empresa ? { ...empresa, cnpj: formatarCnpj(empresa.cnpj) } : empresaVazia
+}
+
+function posicaoFormatada(valor, posicao, formatado, avancarSeparador) {
+  let digitos = valor.slice(0, posicao).replace(/[^0-9]/g, '').length
+  let indice = 0
+  while (digitos > 0 && indice < formatado.length) {
+    if (/[0-9]/.test(formatado[indice])) digitos -= 1
+    indice += 1
+  }
+  if (avancarSeparador && /[./-]/.test(formatado[indice] ?? '')) indice += 1
+  return indice
+}
+
 function CadastroEmpresa() {
   const [dados, setDados] = useState(empresaVazia)
   const [consulta, setConsulta] = useState({ etapa: 'carregando' })
   const [tentativa, setTentativa] = useState(0)
   const [erros, setErros] = useState({})
   const [envio, setEnvio] = useState({ etapa: 'inicial' })
+  const campoCnpj = useRef(null)
+  const selecaoCnpj = useRef(null)
+
+  useLayoutEffect(() => {
+    const selecao = selecaoCnpj.current
+    selecaoCnpj.current = null
+    if (selecao && document.activeElement === campoCnpj.current) {
+      campoCnpj.current.setSelectionRange(...selecao)
+    }
+  }, [dados])
+
+  function editarCampo(chave, valor) {
+    setDados((atuais) => ({ ...atuais, [chave]: valor }))
+    setErros((atuais) => ({ ...atuais, [chave]: undefined }))
+    setEnvio({ etapa: 'inicial' })
+  }
+
+  function editarCnpj(valor, inicio, fim, avancarSeparador = false) {
+    const formatado = formatarCnpj(valor)
+    selecaoCnpj.current = valor === formatado ? [inicio, fim] : [
+      posicaoFormatada(valor, inicio, formatado, avancarSeparador),
+      posicaoFormatada(valor, fim, formatado, avancarSeparador),
+    ]
+    editarCampo('cnpj', formatado)
+  }
+
+  function excluirAoLadoDoSeparador(evento) {
+    if (evento.key !== 'Backspace' && evento.key !== 'Delete') return
+    if (evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return
+    const { value, selectionStart, selectionEnd } = evento.currentTarget
+    if (selectionStart !== selectionEnd || value !== formatarCnpj(value)) return
+
+    const paraTras = evento.key === 'Backspace'
+    const separador = paraTras ? selectionStart - 1 : selectionStart
+    const digito = paraTras ? separador - 1 : separador + 1
+    if (!/[./-]/.test(value[separador] ?? '') || !/[0-9]/.test(value[digito] ?? '')) return
+
+    evento.preventDefault()
+    const posicao = paraTras ? digito : separador
+    editarCnpj(value.slice(0, digito) + value.slice(digito + 1), posicao, posicao)
+  }
 
   useEffect(() => {
     const controle = new AbortController()
     consultarEmpresa(controle.signal).then((empresa) => {
       if (controle.signal.aborted) return
-      setDados(empresa ?? empresaVazia)
+      setDados(dadosDoFormulario(empresa))
       setConsulta({ etapa: empresa ? 'cadastrada' : 'vazia' })
     }).catch((erro) => {
       if (!controle.signal.aborted) setConsulta({ etapa: 'erro', mensagem: erro.message })
@@ -43,7 +99,7 @@ function CadastroEmpresa() {
     setEnvio({ etapa: 'salvando' })
     try {
       const empresa = await salvarEmpresa(validacao.dados)
-      setDados(empresa)
+      setDados(dadosDoFormulario(empresa))
       setConsulta({ etapa: 'cadastrada' })
       setEnvio({ etapa: 'sucesso' })
     } catch (erro) {
@@ -89,10 +145,15 @@ function CadastroEmpresa() {
                 value={dados[chave]}
                 aria-invalid={Boolean(erros[chave])}
                 aria-describedby={erros[chave] ? `erro-empresa-${chave}` : undefined}
+                ref={chave === 'cnpj' ? campoCnpj : undefined}
+                onKeyDown={chave === 'cnpj' ? excluirAoLadoDoSeparador : undefined}
                 onChange={(evento) => {
-                  setDados({ ...dados, [chave]: evento.target.value })
-                  setErros({ ...erros, [chave]: undefined })
-                  setEnvio({ etapa: 'inicial' })
+                  const { value, selectionStart, selectionEnd } = evento.currentTarget
+                  if (chave === 'cnpj') {
+                    editarCnpj(value, selectionStart, selectionEnd, evento.nativeEvent.inputType === 'deleteContentForward')
+                  } else {
+                    editarCampo(chave, value)
+                  }
                 }}
                 className="w-full rounded-lg border border-controle bg-superficie px-3 py-2.5 aria-invalid:border-erro"
               />
