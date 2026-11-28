@@ -5,16 +5,15 @@ import { origemInicial, validarOrigem } from '../utils/origemProspeccao.js'
 import ProdutoDoPerfil from './ProdutoDoPerfil.jsx'
 import PesquisaCnae from './PesquisaCnae.jsx'
 import PesquisaMunicipio from './PesquisaMunicipio.jsx'
+import PesosPerfil from './PesosPerfil.jsx'
 import {
   criterios,
   portesPerfil,
-  totalizarPesos,
   validarPerfil,
 } from '../utils/perfilProspeccao.js'
 
 const estiloCampo = 'w-full min-w-0 rounded-lg border border-controle bg-superficie px-3 py-2.5 text-texto aria-invalid:border-erro'
 const estiloBotao = 'rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors'
-const formatoTotal = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits: 15 })
 
 function ErroCampo({ campo, mensagem }) {
   return mensagem && (
@@ -35,7 +34,7 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associ
     criterios.map(({ chave, inicial }) => [chave, inicial]),
   ))
   const [erros, setErros] = useState({})
-  const total = totalizarPesos(pesos)
+
 
   function atributosCampo(campo, ajuda) {
     return {
@@ -69,7 +68,8 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associ
       const campoFoco = primeiroCampo === 'totalPesos' ? 'peso_cnae' : primeiroCampo
       const controle = evento.currentTarget.elements.namedItem(campoFoco)
       const alternativa = primeiroCampo === 'municipioOrigem' && evento.currentTarget.querySelector('#modo-origem-municipio')
-      const alvo = controle || alternativa
+      const erroPeso = primeiroCampo === 'totalPesos' || criterios.some(({ chave }) => chave === primeiroCampo)
+      const alvo = controle || alternativa || (erroPeso && evento.currentTarget.querySelector('#modo-pesos'))
       alvo?.focus()
       return
     }
@@ -167,36 +167,22 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associ
         }}
       />
 
-      <fieldset className="min-w-0 space-y-3">
-        <legend className="mb-2 font-semibold text-marinho">Pesos dos critérios</legend>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {criterios.map(({ chave, rotulo }) => (
-            <div key={chave}>
-              <label htmlFor={chave} className="mb-2 block text-sm font-medium">{rotulo}</label>
-              <input
-                {...atributosCampo(chave, erros.totalPesos && 'totalPesos-erro')}
-                name={chave}
-                type="number"
-                min="0"
-                max="100"
-                step="1"
-                required
-                value={pesos[chave]}
-                onChange={(evento) => {
-                  setPesos({ ...pesos, [chave]: evento.target.value })
-                  limparValidacao(chave, 'totalPesos')
-                }}
-                className={estiloCampo}
-              />
-              <ErroCampo campo={chave} mensagem={erros[chave]} />
-            </div>
-          ))}
-        </div>
-        <output htmlFor={criterios.map(({ chave }) => chave).join(' ')} className="block rounded-lg bg-fundo px-4 py-2.5 text-sm font-semibold text-texto">
-          Total dos pesos: {total === null ? 'indisponível' : formatoTotal.format(total)}
-        </output>
-        <ErroCampo campo="totalPesos" mensagem={erros.totalPesos} />
-      </fieldset>
+      <PesosPerfil
+        pesos={pesos}
+        erros={erros}
+        atributosCampo={atributosCampo}
+        estiloCampo={estiloCampo}
+        renderizarErro={(campo) => <ErroCampo campo={campo} mensagem={erros[campo]} />}
+        onEditar={(chave, valor) => {
+          setPesos((atuais) => ({ ...atuais, [chave]: valor }))
+          limparValidacao(chave, 'totalPesos')
+        }}
+        onEscolher={(valores) => {
+          setPesos(valores)
+          setErros(({ peso_cnae, peso_porte, peso_localizacao, totalPesos, ...demais }) => demais)
+          onAlterar()
+        }}
+      />
 
       {modo === 'http' && (
         <p id="aviso-gravacao-perfil" className="text-sm text-suave">

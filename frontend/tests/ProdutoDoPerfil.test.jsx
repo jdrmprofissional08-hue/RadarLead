@@ -438,3 +438,37 @@ it('descarta leads de uma requisição pendente após trocar o município de ori
   await screen.findByText(lead.razao_social)
   expect(ultimaBusca().origem).toEqual({ latitude: -11, longitude: -46 })
 })
+
+it.each([
+  ['Padrão', [50, 25, 25], undefined],
+  ['Priorizar porte', [25, 50, 25], 13],
+  ['Priorizar município-alvo', [25, 25, 50], null],
+  ['Personalizada', [40, 35, 25], 13],
+])('envia pesos da configuração %s sem metadados e preserva origem e vínculo', async (configuracao, pesos, produto) => {
+  abrir()
+  await consultarVinculado()
+  if (produto === null) fireEvent.click(screen.getByRole('button', { name: 'Remover associação' }))
+  else if (produto !== undefined) escolher(produto)
+  fireEvent.click(screen.getByRole('radio', { name: 'Informar coordenadas manualmente' }))
+  preencher('Latitude', '0')
+  preencher('Longitude', '-12,5')
+
+  if (configuracao === 'Personalizada') {
+    fireEvent.click(screen.getByRole('button', { name: 'Modo avançado' }))
+    preencher('CNAE', '40')
+    preencher('Porte', '35')
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar ao modo simples' }))
+    expect(screen.getByText('Configuração personalizada')).toBeInTheDocument()
+  } else {
+    fireEvent.click(screen.getByRole('radio', { name: configuracao }))
+  }
+  expect(screen.getByText('Vínculo atual: Consultoria')).toBeInTheDocument()
+  buscar()
+  await screen.findByText(lead.razao_social)
+  expect(ultimaBusca()).toStrictEqual({
+    nome: 'comercio', cnaes_desejados: ['6204000'], porte_desejado: 3, municipio_alvo_ibge: '5208707',
+    peso_cnae: pesos[0], peso_porte: pesos[1], peso_localizacao: pesos[2],
+    origem: { latitude: 0, longitude: -12.5 },
+    ...(produto !== undefined && { produto_id: produto }),
+  })
+})

@@ -9,7 +9,7 @@ export const portesPerfil = [
 export const criterios = [
   { chave: 'peso_cnae', rotulo: 'CNAE', inicial: '50' },
   { chave: 'peso_porte', rotulo: 'Porte', inicial: '25' },
-  { chave: 'peso_localizacao', rotulo: 'Localização', inicial: '25' },
+  { chave: 'peso_localizacao', rotulo: 'Município-alvo', inicial: '25' },
 ]
 
 export function prepararCnae(entrada, cnaes) {

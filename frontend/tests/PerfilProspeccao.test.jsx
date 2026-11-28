@@ -48,6 +48,7 @@ describe('Página de prospecção', () => {
   it('rejeita peso fracionário e soma incorreta mantendo os valores digitados', () => {
     render(<PerfilProspeccao />)
     preencherPerfil()
+    alternarPesos()
     preencher('CNAE', '49.5')
     buscar()
     expect(screen.getByLabelText('CNAE')).toHaveAccessibleDescription('Informe um número inteiro entre 0 e 100.')
@@ -179,4 +180,114 @@ it('descarta a resposta HTTP antiga e apresenta os dados do lead atual', async (
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   }
+})
+
+
+function alternarPesos() {
+  fireEvent.click(screen.getByRole('button', { name: /Modo avançado|Voltar ao modo simples/ }))
+}
+
+function escolherPesos(nome) {
+  fireEvent.click(screen.getByRole('radio', { name: nome }))
+}
+
+function valoresAvancados() {
+  return within(screen.getByRole('group', { name: 'Pesos dos critérios' }))
+    .getAllByRole('spinbutton').map((campo) => Number(campo.value))
+}
+
+describe('Modos de configuração dos pesos', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_RADARLEAD_MODO', 'simulado')
+    buscarEmpresasSimuladas.mockReset().mockResolvedValue([])
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('inicia com Padrão e alterna os modos mantendo os valores efetivos', () => {
+    render(<PerfilProspeccao />)
+    const grupo = screen.getByRole('group', { name: 'Configurações predefinidas' })
+    expect(within(grupo).getAllByRole('radio')).toHaveLength(3)
+    const padrao = within(grupo).getByRole('radio', { name: 'Padrão' })
+    expect(padrao).toBeChecked()
+    expect(padrao).toHaveAccessibleDescription(/CNAE 50 · Porte 25 · Município-alvo 25/)
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+    alternarPesos()
+    expect(valoresAvancados()).toEqual([50, 25, 25])
+    alternarPesos()
+    escolherPesos('Priorizar porte')
+    alternarPesos()
+    expect(valoresAvancados()).toEqual([25, 50, 25])
+    alternarPesos()
+    escolherPesos('Priorizar município-alvo')
+    expect(screen.getByRole('radio', { name: 'Priorizar município-alvo' })).toBeChecked()
+    escolherPesos('Padrão')
+    expect(screen.getByRole('radio', { name: 'Padrão' })).toBeChecked()
+  })
+
+  it('preserva uma configuração personalizada e reconhece edição equivalente a preset', () => {
+    render(<PerfilProspeccao />)
+    alternarPesos()
+    preencher('CNAE', '40')
+    preencher('Porte', '35')
+    alternarPesos()
+    expect(screen.getByText('Configuração personalizada')).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument()
+    alternarPesos()
+    expect(valoresAvancados()).toEqual([40, 35, 25])
+    preencher('CNAE', '25')
+    preencher('Porte', '50')
+    alternarPesos()
+    expect(screen.getByRole('radio', { name: 'Priorizar porte' })).toBeChecked()
+    alternarPesos()
+    preencher('CNAE', '40')
+    preencher('Porte', '35')
+    alternarPesos()
+    escolherPesos('Priorizar município-alvo')
+    alternarPesos()
+    expect(valoresAvancados()).toEqual([25, 25, 50])
+  })
+
+  it.each(['49', '51', '-1', '101', '49.5', ''])('preserva e bloqueia o peso inválido %j no modo simples', async (valor) => {
+    render(<PerfilProspeccao />)
+    preencherPerfil()
+    alternarPesos()
+    preencher('CNAE', valor)
+    alternarPesos()
+    expect(screen.getByRole('alert')).toHaveTextContent('Pesos inválidos.')
+    buscar()
+    expect(screen.getByRole('button', { name: 'Modo avançado' })).toHaveFocus()
+    expect(buscarEmpresasSimuladas).not.toHaveBeenCalled()
+    alternarPesos()
+    expect(screen.getByRole('spinbutton', { name: 'CNAE' })).toHaveValue(valor === '' ? null : Number(valor))
+    alternarPesos()
+    escolherPesos('Priorizar porte')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    buscar()
+    const lista = await screen.findByRole('region', { name: 'Resultados da busca' })
+    expect(within(lista).getByText('Nenhuma empresa encontrada')).toBeInTheDocument()
+    expect(buscarEmpresasSimuladas).toHaveBeenCalledExactlyOnceWith({
+      nome: 'Meu perfil', cnaes_desejados: ['6204000'], porte_desejado: 3,
+      municipio_alvo_ibge: '5208707', peso_cnae: 25, peso_porte: 50, peso_localizacao: 25,
+    })
+  })
+
+  it('preserva os resultados ao mudar só o modo e invalida ao mudar os pesos', async () => {
+    render(<PerfilProspeccao />)
+    preencherPerfil()
+    buscar()
+    const resultados = await screen.findByRole('region', { name: 'Resultados da busca' })
+    alternarPesos()
+    expect(resultados).toBeInTheDocument()
+    preencher('CNAE', '0')
+    preencher('Porte', '75')
+    expect(resultados).not.toBeInTheDocument()
+    buscar()
+    const lista = await screen.findByRole('region', { name: 'Resultados da busca' })
+    expect(within(lista).getByText('Nenhuma empresa encontrada')).toBeInTheDocument()
+    expect(buscarEmpresasSimuladas).toHaveBeenLastCalledWith(expect.objectContaining({ peso_cnae: 0, peso_porte: 75 }))
+    alternarPesos()
+    escolherPesos('Priorizar porte')
+    expect(screen.queryByRole('region', { name: 'Resultados da busca' })).not.toBeInTheDocument()
+  })
 })

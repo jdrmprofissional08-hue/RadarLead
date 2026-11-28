@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import FormularioPerfil from '../src/components/FormularioPerfil.jsx'
 
@@ -52,7 +52,8 @@ it('usa configuração padrão e faz busca sem catálogo ou chave origem', () =>
 
 it('mantém o modo simulado sem opção municipal e sem fetch', () => {
   abrir('simulado')
-  expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  const origem = screen.getByRole('group', { name: 'Origem desta prospecção' })
+  expect(within(origem).queryByRole('radio')).not.toBeInTheDocument()
   preencherPerfil()
   enviar()
   expect(buscar).toHaveBeenCalledOnce()
