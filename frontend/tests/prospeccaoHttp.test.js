@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buscarEmpresasHttp } from '../src/services/prospeccaoHttp.js'
+import { adaptarLeads, buscarEmpresasHttp } from '../src/services/prospeccaoHttp.js'
 import { obterServicoProspeccao } from '../src/services/prospeccao.js'
 import { buscarEmpresasSimuladas } from '../src/services/prospeccaoSimulada.js'
 
@@ -145,4 +145,16 @@ describe('Origem efetiva da execução', () => {
       await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual({ leads: [lead], perfil: null })
     }
   })
+})
+
+it.each([5, 0, 12.34])('preserva distância %s no POST junto aos demais dados', async (distancia_km) => {
+  const comDistancia = { ...lead, distancia_km }
+  responder(201, { leads: [comDistancia] })
+  await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual({ leads: [comDistancia], perfil: null })
+})
+
+it('descarta distância ausente ou inválida sem descartar o lead', async () => {
+  const invalidas = [null, -1, '1', true, {}, NaN, Infinity, -Infinity]
+  const leads = [lead, ...invalidas.map((distancia_km) => ({ ...lead, distancia_km }))]
+  expect(adaptarLeads(leads, { incluirDistancia: true })).toStrictEqual(leads.map(() => lead))
 })

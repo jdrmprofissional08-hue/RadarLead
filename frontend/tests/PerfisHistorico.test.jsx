@@ -37,7 +37,7 @@ beforeEach(() => {
     const rota = new URL(url)
     if (rota.pathname === '/api/perfis') return respostas({ perfis: [perfil, decimal] })
     if (rota.pathname === '/api/produtos') return respostas({ produtos: [produto] })
-    if (rota.pathname === '/api/prospeccoes/113') return respostas({ ...resumo, perfil, leads })
+    if (rota.pathname === '/api/prospeccoes/113') return respostas({ ...resumo, perfil, leads: leads.map((lead) => ({ ...lead, distancia_km: null })) })
     if (rota.pathname === '/api/prospeccoes/112') return respostas({ ...resumo, id: 112, perfil, total_leads: 0, leads: [] })
     if (rota.pathname === '/api/prospeccoes') {
       if (opcoes.method === 'POST') return respostas({ id: 114, perfil, leads: [] }, 201)
@@ -133,6 +133,7 @@ it('exibe histórico decrescente e solicita filtro ao servidor sem aplicar respo
   expect(registrados.getByText(/compatibilidade: 0 de 100/)).toBeInTheDocument()
   expect(registrados.getAllByText('Justificativa registrada')).toHaveLength(3)
   expect(screen.queryByText('Origem utilizada nesta prospecção')).not.toBeInTheDocument()
+  expect(registrados.queryByText('Distância em linha reta')).not.toBeInTheDocument()
   expect(filtradas('POST')).toHaveLength(0)
 })
 

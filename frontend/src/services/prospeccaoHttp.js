@@ -43,7 +43,7 @@ export async function buscarEmpresasHttp(perfil) {
     throw new ErroProspeccaoHttp(erroResposta)
   }
 
-  const leads = adaptarLeads(dados.leads)
+  const leads = adaptarLeads(dados.leads, { incluirDistancia: true })
   const origem = normalizarOrigemEfetiva(dados.origem)
   return {
     leads,
@@ -53,7 +53,7 @@ export async function buscarEmpresasHttp(perfil) {
   }
 }
 
-export function adaptarLeads(leads) {
+export function adaptarLeads(leads, { incluirDistancia = false } = {}) {
   return leads.map((lead) => {
     if (
       !lead || typeof lead.cnpj !== 'string' || typeof lead.razao_social !== 'string' ||
@@ -68,8 +68,11 @@ export function adaptarLeads(leads) {
 
     const {
       cnpj, razao_social, pontuacao, justificativas,
-      cnae_principal, porte, porte_descricao, municipio_ibge, status,
+      cnae_principal, porte, porte_descricao, municipio_ibge, status, distancia_km,
     } = lead
-    return { cnpj, razao_social, pontuacao, justificativas, cnae_principal, porte, porte_descricao, municipio_ibge, status }
+    return {
+      cnpj, razao_social, pontuacao, justificativas, cnae_principal, porte, porte_descricao, municipio_ibge, status,
+      ...(incluirDistancia && Number.isFinite(distancia_km) && distancia_km >= 0 && { distancia_km }),
+    }
   })
 }

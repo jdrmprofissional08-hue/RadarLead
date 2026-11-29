@@ -1,6 +1,7 @@
 import { municipiosPorCodigo } from '../utils/pesquisaMunicipio.js'
 
 const formatoPontos = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits: 21 })
+const formatoDistancia = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 const indisponivel = 'Não informado'
 const rotulosPorte = new Map([[1, 'ME'], [3, 'EPP'], [5, 'Demais']])
 const rotulosStatus = new Map([
@@ -13,7 +14,7 @@ const rotulosStatus = new Map([
 export default function ResultadoEmpresa({ empresa }) {
   const municipio = municipiosPorCodigo.get(empresa.municipio_ibge)
   const cnae = empresa.cnae_principal?.replace(/^(\d{4})(\d)(\d{2})$/, '$1-$2/$3')
-  const { pontuacao } = empresa
+  const { pontuacao, distancia_km } = empresa
   const pontuacaoFinita = Number.isFinite(pontuacao)
   const naFaixa = pontuacaoFinita && pontuacao >= 0 && pontuacao <= 100
   const pontos = pontuacaoFinita ? formatoPontos.format(pontuacao) : indisponivel
@@ -56,6 +57,12 @@ export default function ResultadoEmpresa({ empresa }) {
           <dt className="mb-0.5 font-medium text-suave">Município</dt>
           <dd>{municipio ? `${municipio.nome} (${municipio.uf})` : empresa.municipio_ibge || indisponivel}</dd>
         </div>
+        {Number.isFinite(distancia_km) && distancia_km >= 0 && (
+          <div>
+            <dt className="mb-0.5 font-medium text-suave">Distância em linha reta</dt>
+            <dd>{formatoDistancia.format(distancia_km)} km</dd>
+          </div>
+        )}
       </dl>
 
       <h4 className="mt-4 text-sm font-semibold">Por que esta empresa foi recomendada?</h4>

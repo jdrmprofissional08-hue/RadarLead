@@ -359,14 +359,16 @@ it('ignora resposta antiga após alterar origem durante a busca', async () => {
   preencher('Latitude', '10')
   expect(screen.getByText('Vínculo atual: Consultoria')).toBeInTheDocument()
   enviar.mockReturnValueOnce(resposta(201, {
-    perfil, leads: [{ ...lead, razao_social: 'Lead da origem nova' }], origem: origemB,
+    perfil, leads: [{ ...lead, razao_social: 'Lead da origem nova', distancia_km: 7.25 }], origem: origemB,
   }))
   buscar()
   expect(ultimaBusca().origem.latitude).toBe(10)
   await screen.findByText('Lead da origem nova')
-  await act(async () => antiga.resolve(resposta(201, { perfil, leads: [lead], origem: origemA })))
+  await act(async () => antiga.resolve(resposta(201, { perfil, leads: [{ ...lead, distancia_km: 19.87 }], origem: origemA })))
   expect(screen.queryByText(lead.razao_social)).not.toBeInTheDocument()
   expect(screen.getByText('Lead da origem nova')).toBeInTheDocument()
+  expect(screen.getByText('7,25 km')).toBeInTheDocument()
+  expect(screen.queryByText('19,87 km')).not.toBeInTheDocument()
   expect(blocoOrigem()).toHaveTextContent('33 km')
   expect(blocoOrigem()).not.toHaveTextContent('130 km')
 })

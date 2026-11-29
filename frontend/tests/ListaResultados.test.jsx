@@ -64,3 +64,15 @@ it('mantém as justificativas originais em ordem e informa quando nenhuma foi fo
   expect(within(beta).getByText('Nenhuma justificativa informada')).toBeInTheDocument()
   expect(within(beta).queryByRole('list')).not.toBeInTheDocument()
 })
+
+it('formata distâncias em linha reta, inclusive zero, e omite valores indisponíveis', () => {
+  const valores = [5, 0, 12.34, null, undefined, -1, '5', Infinity]
+  render(<ListaResultados resultados={valores.map((distancia_km, id) => ({
+    id, distancia_km, razao_social: `Empresa ${id}`, pontuacao: 50,
+  }))} />)
+  const cartoes = screen.getAllByRole('article')
+  expect(screen.getAllByText('Distância em linha reta')).toHaveLength(3)
+  for (const [i, valor] of ['5 km', '0 km', '12,34 km'].entries()) {
+    expect(within(cartoes[i]).getByText(valor)).toBeInTheDocument()
+  }
+})
