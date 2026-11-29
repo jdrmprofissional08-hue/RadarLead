@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Optional
 
 from src.dominio import validacao
 from src.excecoes import DadosInvalidosError
@@ -24,6 +25,9 @@ class Lead:
     pontuacao: float
     justificativas: list[str] = field(default_factory=list)
     status: StatusLead = StatusLead.NOVO
+    # distância em linha reta até a origem da busca, informada pelo recomendador.
+    # Só acompanha a resposta da prospecção: não é gravada no banco.
+    distancia_km: Optional[float] = field(default=None, compare=False)
 
     @classmethod
     def de_recomendacao(cls, item: dict) -> "Lead":
@@ -69,11 +73,21 @@ class Lead:
         except ValueError as erro:
             raise DadosInvalidosError(str(erro)) from erro
 
+        distancia = item.get("distancia_km")
+        if (
+            isinstance(distancia, bool)
+            or not isinstance(distancia, (int, float))
+            or not math.isfinite(distancia)
+            or distancia < 0
+        ):
+            distancia = None  # opcional: valor ausente ou inválido vira "sem distância"
+
         return cls(
             cnpj=cnpj,
             razao_social=item.get("razao_social") or "",
             pontuacao=pontuacao,
             justificativas=[str(j) for j in justificativas],
+            distancia_km=distancia,
         )
 
     def to_dict(self) -> dict:

@@ -91,6 +91,25 @@ class TestProspectar(Base):
         self.assertEqual(primeiro["municipio_ibge"], "5208707")
         self.assertEqual(primeiro["status"], "novo")
 
+    def test_distancia_km_e_nula_quando_o_recomendador_nao_informa(self):
+        for lead in self.prospectar().get_json()["leads"]:
+            self.assertIn("distancia_km", lead)
+            self.assertIsNone(lead["distancia_km"])
+
+    def test_distancia_km_do_recomendador_vai_na_resposta_do_post(self):
+        original = self.recomendador.recomendar
+
+        def com_distancia(empresas, perfil):
+            itens = original(empresas, perfil)
+            itens[0]["distancia_km"] = 12.34
+            itens[1]["distancia_km"] = "longe"  # inválida: vira null
+            return itens
+
+        self.recomendador.recomendar = com_distancia
+        leads = self.prospectar().get_json()["leads"]
+        self.assertEqual(leads[0]["distancia_km"], 12.34)
+        self.assertIsNone(leads[1]["distancia_km"])
+
     def test_resposta_traz_acentos_legiveis(self):
         texto = self.prospectar().get_data(as_text=True)
         self.assertIn("Demonstração", texto)

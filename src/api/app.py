@@ -362,6 +362,7 @@ def criar_app(
 
     def _lead(lead) -> dict:
         dados = lead.to_dict()
+        dados["distancia_km"] = lead.distancia_km  # null quando o recomendador não informa
         try:
             empresa = repositorio.buscar_empresa(lead.cnpj)
         except RegistroNaoEncontradoError:

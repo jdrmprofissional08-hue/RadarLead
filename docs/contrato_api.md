@@ -97,7 +97,8 @@ Resposta — `201 Created`:
       "cnae_principal": "6204000",
       "porte": 3,
       "porte_descricao": "Empresa de pequeno porte",
-      "municipio_ibge": "5208707"
+      "municipio_ibge": "5208707",
+      "distancia_km": 1.3
     }
   ]
 }
@@ -105,6 +106,8 @@ Resposta — `201 Created`:
 
 - `leads` vem **ordenado por `pontuacao`, do maior para o menor**; `pontuacao` vai de 0 a 100.
 - `justificativas` é sempre uma lista de textos (pode ser vazia).
+- `distancia_km` (número ou `null`): distância em linha reta, em km, até a origem da busca, calculada pelo recomendador (2 casas). Vem só na resposta do `POST /api/prospeccoes`; não é gravada no banco, então as consultas `GET` devolvem `null`. Exiba só quando for número.
+- Se a prospecção falhar depois de validar o pedido (502, por exemplo), o perfil enviado **continua salvo**: o salvamento é por nome e idempotente, e repetir o POST atualiza o mesmo perfil, sem duplicar.
 - Para o nome do município, o frontend deve mapear `municipio_ibge` (a API só devolve o código).
 - **Resultado vazio não é erro:** vem `201` com `"leads": []` e `"total_leads": 0`. Mostre "nenhuma empresa encontrada".
 
