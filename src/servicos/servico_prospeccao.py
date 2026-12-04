@@ -48,7 +48,11 @@ class ServicoProspeccao:
             leads=leads,
             total_empresas_avaliadas=len(empresas),
         )
-        return self._repositorio.salvar_prospeccao(prospeccao)
+        distancias = {lead.cnpj: lead.distancia_km for lead in leads}
+        salva = self._repositorio.salvar_prospeccao(prospeccao)
+        for lead in salva.leads:  # a distância não vai ao banco: reanexa à resposta
+            lead.distancia_km = distancias.get(lead.cnpj)
+        return salva
 
     def buscar(self, prospeccao_id: int) -> Prospeccao:
         """Levanta ProspeccaoNaoEncontradaError se o id não existir."""

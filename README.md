@@ -2,6 +2,30 @@
 RadarLead é um sistema inteligente de prospecção comercial desenvolvido para identificar potenciais clientes (leads) de acordo com o perfil de produtos ou serviços oferecidos por uma empresa.  A aplicação integra dados empresariais da BrasilAPI (CNPJ e CEP), geolocalização e um classificador desenvolvido em Python para analisar a compatibilidade
 
 
+## Como começar (resumo)
+
+```bash
+pip install -r requirements.txt
+python -m src.api --demo            # API com dados fictícios, sem banco: http://127.0.0.1:8000/api/saude
+python -m unittest tests.testes_dominio tests.testes_servicos tests.testes_api
+```
+
+Com o MySQL do projeto: importe `sql/mysql/radarlead_completo.sql` (cria o banco `radarlead` do zero) e defina `RADARLEAD_MYSQL_URL`. Acesso compartilhado do grupo (Tailscale, usuários) e importação para avaliação: [`docs/banco_mysql.md`](docs/banco_mysql.md).
+
+## Modelo de domínio (POO)
+
+Todas as classes de domínio herdam de `EntidadeDominio` (`src/dominio/entidade.py`), uma classe **abstrata** com `to_dict`, `identidade` e `resumo` abstratos e `__str__` pronto; `__repr__` vem do `@dataclass`.
+
+```
+EntidadeDominio (abstrata)
+├── EntidadePersistida (abstrata; identidade = id do banco)
+│   ├── Perfil, Prospeccao, EmpresaUsuaria, Produto
+├── Empresa   (identidade = CNPJ)
+└── Lead      (identidade = CNPJ)
+```
+
+As subclasses validam seus campos em `__post_init__` e chamam `super().__post_init__()`. Também há os enums `StatusLead` e `StatusProspeccao`, a hierarquia de exceções (`RadarLeadError` e derivadas) e a interface abstrata `Repositorio` com as implementações Memória/JSON (`RepositorioJson` herda de `RepositorioMemoria` e usa `super()`), MySQL e PostgreSQL: o serviço depende só da interface (polimorfismo).
+
 ## Persistência
 
 O serviço depende só da interface `Repositorio` (`src/persistencia/repositorio.py`); há três implementações:
@@ -69,7 +93,7 @@ repo = RepositorioPostgres(GerenciadorConexao("host=localhost dbname=radarlead u
 python -m src.api --demo        # http://127.0.0.1:8000, dados em memória + empresas fictícias
 ```
 
-Com MySQL: defina `RADARLEAD_MYSQL_URL` antes (ex.: `$env:RADARLEAD_MYSQL_URL = "mysql://root:senha@localhost:3306/radarlead"`). Rota principal: `POST /api/prospeccoes` (perfil completo -> leads). Contrato, erros, CORS e variáveis de ambiente em [`docs/contrato_api.md`](docs/contrato_api.md). A prospecção usa o pipeline de `src/Recomendadores` (precisa estar no repositório).
+Com MySQL: defina `RADARLEAD_MYSQL_URL` antes (ex.: `$env:RADARLEAD_MYSQL_URL = "mysql://root:senha@localhost:3306/radarlead"`). Rota principal: `POST /api/prospeccoes` (perfil completo, com `origem` opcional -> leads, cada um com `distancia_km` quando o recomendador a informa). Também há empresa usuária (`/api/empresa-usuaria`) e produtos (`/api/produtos`), em modo demonstração (uma empresa só, sem login). Contrato, erros, CORS e variáveis de ambiente em [`docs/contrato_api.md`](docs/contrato_api.md). A prospecção usa o pipeline de `src/Recomendadores` (precisa estar no repositório).
 
 ## Testes
 

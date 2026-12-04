@@ -2,13 +2,17 @@ import unittest
 from datetime import datetime
 
 from src.dominio.empresa import Empresa
+from src.dominio.empresa_usuaria import EmpresaUsuaria, Produto
+from src.dominio import validacao
 from src.dominio.lead import Lead, StatusLead
 from src.dominio.perfil import Perfil
 from src.dominio.prospeccao import Prospeccao, StatusProspeccao
 from src.excecoes import (
     DadosInvalidosError,
     EmpresaInvalidaError,
+    EmpresaUsuariaInvalidaError,
     PerfilInvalidoError,
+    ProdutoInvalidoError,
 )
 
 
@@ -419,6 +423,168 @@ class TestPorteDoPerfil(unittest.TestCase):
             with self.subTest(porte):
                 with self.assertRaises(PerfilInvalidoError):
                     perfil_valido(porte_desejado=porte)
+
+
+class TestEmpresaUsuaria(unittest.TestCase):
+
+    def test_normaliza_e_valida(self):
+        e = EmpresaUsuaria(nome="  Minha  ", cnpj="11.222.333/0001-81", email=" a@b.co ")
+        self.assertEqual((e.nome, e.cnpj, e.email, e.id), ("Minha", "11222333000181", "a@b.co", None))
+
+    def test_dados_invalidos(self):
+        base = dict(nome="A", cnpj="11222333000181", email="a@b.co")
+        casos = {
+            "digito errado": {"cnpj": "11222333000182"},
+            "repetido": {"cnpj": "11111111111111"},
+            "curto": {"cnpj": "123"},
+            "letras": {"cnpj": "abc"},
+            "cnpj bool": {"cnpj": True},
+            "email sem arroba": {"email": "abc"},
+            "email sem ponto": {"email": "a@b"},
+            "email com espaco": {"email": "a b@c.com"},
+            "email enorme": {"email": "a@" + "b" * 260 + ".com"},
+            "nome vazio": {"nome": " "},
+            "id texto": {"id": "1"},
+        }
+        for nome, mudanca in casos.items():
+            with self.subTest(nome):
+                with self.assertRaises(EmpresaUsuariaInvalidaError):
+                    EmpresaUsuaria(**{**base, **mudanca})
+
+    def test_ida_e_volta(self):
+        e = EmpresaUsuaria(nome="A", cnpj="11222333000181", email="a@b.co", id=3)
+        self.assertEqual(EmpresaUsuaria.from_dict(e.to_dict()), e)
+        with self.assertRaises(EmpresaUsuariaInvalidaError):
+            EmpresaUsuaria.from_dict({"nome": "A"})
+
+    def test_digitos_verificadores_conhecidos(self):
+        for cnpj in ("11222333000181", "11444777000161", "12345678000195"):
+            self.assertTrue(validacao.cnpj_tem_digitos_validos(cnpj), cnpj)
+        for cnpj in ("11222333000180", "00000000000000", "1122233300018", "1122233300018a"):
+            self.assertFalse(validacao.cnpj_tem_digitos_validos(cnpj), cnpj)
+
+
+class TestProduto(unittest.TestCase):
+
+    def test_descricao_opcional_e_aparada(self):
+        self.assertIsNone(Produto(nome="A").descricao)
+        self.assertIsNone(Produto(nome="A", descricao="   ").descricao)
+        self.assertEqual(Produto(nome=" A ", descricao=" x ").to_dict(),
+                         {"id": None, "empresa_usuaria_id": None, "nome": "A", "descricao": "x"})
+
+    def test_dados_invalidos(self):
+        for nome, dados in {
+            "nome vazio": {"nome": ""}, "nome numero": {"nome": 1},
+            "descricao numero": {"nome": "A", "descricao": 3},
+            "empresa texto": {"nome": "A", "empresa_usuaria_id": "1"},
+            "id bool": {"nome": "A", "id": True},
+        }.items():
+            with self.subTest(nome):
+                with self.assertRaises(ProdutoInvalidoError):
+                    Produto(**dados)
+
+    def test_ida_e_volta(self):
+        p = Produto(nome="A", descricao="d", empresa_usuaria_id=1, id=2)
+        self.assertEqual(Produto.from_dict(p.to_dict()), p)
+
+
+class TestProdutoDoPerfil(unittest.TestCase):
+
+    def test_padrao_e_nulo_e_vai_para_o_dicionario(self):
+        perfil = perfil_valido()
+        self.assertIsNone(perfil.produto_id)
+        self.assertIsNone(perfil.to_dict()["produto_id"])
+        self.assertEqual(perfil_valido(produto_id=4).to_dict()["produto_id"], 4)
+
+    def test_ida_e_volta_e_arquivos_antigos_sem_o_campo(self):
+        perfil = perfil_valido(produto_id=4)
+        self.assertEqual(Perfil.from_dict(perfil.to_dict()).produto_id, 4)
+        antigo = perfil_valido().to_dict()
+        del antigo["produto_id"]
+        self.assertIsNone(Perfil.from_dict(antigo).produto_id)
+
+    def test_tipo_invalido(self):
+        for valor in ("1", 1.5, True, [1]):
+            with self.subTest(valor):
+                with self.assertRaises(PerfilInvalidoError):
+                    perfil_valido(produto_id=valor)
+
+
+class TestChaveDeNome(unittest.TestCase):
+
+    def test_ignora_caixa_acento_e_espacos_das_pontas(self):
+        self.assertEqual(validacao.chave_de_nome("  TI em Goiânia "),
+                         validacao.chave_de_nome("ti EM goiania"))
+        self.assertNotEqual(validacao.chave_de_nome("TI A"), validacao.chave_de_nome("TI B"))
+
+
+class TestHierarquiaDeEntidades(unittest.TestCase):
+    """Herança, abstração, polimorfismo, super(), __str__ e __repr__ do domínio."""
+
+    def entidades(self):
+        empresa = empresa_valida()
+        return [
+            empresa,
+            Lead(cnpj=empresa.cnpj, razao_social="Alfa", pontuacao=87.5),
+            Perfil(nome="TI", cnaes_desejados=["6204000"], porte_desejado=3,
+                   municipio_alvo_ibge="5208707"),
+            Prospeccao(perfil_id=1),
+            EmpresaUsuaria(nome="Minha Empresa", cnpj="11222333000181", email="a@b.com"),
+            Produto(nome="Sistema ERP"),
+        ]
+
+    def test_base_e_abstrata(self):
+        from src.dominio.entidade import EntidadeDominio, EntidadePersistida
+        with self.assertRaises(TypeError):
+            EntidadeDominio()
+        with self.assertRaises(TypeError):
+            EntidadePersistida()
+
+    def test_todas_as_entidades_herdam_da_base(self):
+        from src.dominio.entidade import EntidadeDominio, EntidadePersistida
+        for entidade in self.entidades():
+            self.assertIsInstance(entidade, EntidadeDominio)
+        for classe in (Perfil, Prospeccao, EmpresaUsuaria, Produto):
+            self.assertTrue(issubclass(classe, EntidadePersistida))
+        self.assertFalse(issubclass(Empresa, EntidadePersistida))
+
+    def test_polimorfismo_no_mesmo_codigo(self):
+        for entidade in self.entidades():
+            with self.subTest(type(entidade).__name__):
+                self.assertIsInstance(entidade.to_dict(), dict)
+                self.assertTrue(entidade.resumo())
+                self.assertTrue(str(entidade).startswith(type(entidade).__name__ + ": "))
+
+    def test_identidade(self):
+        empresa, lead, perfil, prospeccao, usuaria, produto = self.entidades()
+        self.assertEqual(empresa.identidade, empresa.cnpj)
+        self.assertEqual(lead.identidade, empresa.cnpj)
+        for persistida in (perfil, prospeccao, usuaria, produto):
+            self.assertIsNone(persistida.identidade)
+            self.assertFalse(persistida.foi_salva)
+            persistida.id = 7
+            self.assertEqual(persistida.identidade, 7)
+            self.assertTrue(persistida.foi_salva)
+
+    def test_str_e_repr(self):
+        _, lead, perfil, *_ = self.entidades()
+        self.assertEqual(str(perfil), "Perfil: TI")
+        self.assertIn("87.5", str(lead))
+        self.assertIn("pontos", str(lead))
+        self.assertIn("nome='TI'", repr(perfil))
+        self.assertIn("Perfil(", repr(perfil))
+
+    def test_validacao_continua_funcionando_pela_cadeia_do_super(self):
+        with self.assertRaises(PerfilInvalidoError):
+            Perfil(nome="", cnaes_desejados=["6204000"], porte_desejado=3,
+                   municipio_alvo_ibge="5208707")
+        with self.assertRaises(ProdutoInvalidoError):
+            Produto(nome="  ")
+
+    def test_igualdade_ignora_a_distancia_do_lead(self):
+        a = Lead(cnpj="11222333000181", razao_social="A", pontuacao=10, distancia_km=1.0)
+        b = Lead(cnpj="11222333000181", razao_social="A", pontuacao=10, distancia_km=9.0)
+        self.assertEqual(a, b)
 
 
 if __name__ == "__main__":
