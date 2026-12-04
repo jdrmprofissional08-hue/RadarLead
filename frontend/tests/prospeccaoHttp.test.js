@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buscarEmpresasHttp } from '../src/services/prospeccaoHttp.js'
+import { adaptarLeads, buscarEmpresasHttp } from '../src/services/prospeccaoHttp.js'
 import { obterServicoProspeccao } from '../src/services/prospeccao.js'
 import { buscarEmpresasSimuladas } from '../src/services/prospeccaoSimulada.js'
 
@@ -42,7 +42,7 @@ afterEach(() => {
 describe('Serviço HTTP', () => {
   it('envia o objeto plano v1.0 e preserva os dados do lead, incluindo pontuação zero', async () => {
     responder(201, { leads: [{ ...lead, campoExtra: true }], total_leads: 1, total_empresas_avaliadas: 2 })
-    await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual([lead])
+    await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual({ leads: [lead], perfil: null })
     expect(fetch).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:8000/api/prospeccoes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -53,7 +53,7 @@ describe('Serviço HTTP', () => {
   it('aceita lista vazia e usa a URL configurada', async () => {
     vi.stubEnv('VITE_RADARLEAD_API_URL', 'http://localhost:8001/')
     responder(201, { leads: [], total_leads: 0, total_empresas_avaliadas: 2 })
-    await expect(buscarEmpresasHttp(perfil)).resolves.toEqual([])
+    await expect(buscarEmpresasHttp(perfil)).resolves.toEqual({ leads: [], perfil: null })
     expect(fetch.mock.calls[0][0]).toBe('http://localhost:8001/api/prospeccoes')
   })
 
@@ -91,7 +91,7 @@ describe('Serviço HTTP', () => {
   it('aceita campos cadastrais nulos no lead', async () => {
     const incompleto = { ...lead, cnae_principal: null, porte: null, porte_descricao: null, municipio_ibge: null }
     responder(201, { leads: [incompleto] })
-    await expect(buscarEmpresasHttp(perfil)).resolves.toEqual([incompleto])
+    await expect(buscarEmpresasHttp(perfil)).resolves.toEqual({ leads: [incompleto], perfil: null })
   })
 })
 
@@ -111,4 +111,50 @@ describe('Seleção da origem da busca', () => {
     await expect(obterServicoProspeccao().buscarEmpresas(perfil)).rejects.toThrow('Modo de prospecção inválido')
     expect(fetch).not.toHaveBeenCalled()
   })
+})
+
+describe('Origem efetiva da execução', () => {
+  const valida = { latitude: 0, longitude: 0, raio_km: 20.125 }
+
+  it.each([
+    valida,
+    { latitude: -90, longitude: 180, raio_km: 350 },
+    { latitude: 90, longitude: -180, raio_km: 0.0001 },
+  ])('preserva a origem efetiva %j e o ID sem alterar o pedido', async (origem) => {
+    const pedido = { ...perfil, origem: { latitude: 1, longitude: 2 } }
+    responder(201, { id: 42, leads: [lead], origem: { ...origem, metodo: 'campo ignorado' } })
+    await expect(buscarEmpresasHttp(pedido)).resolves.toStrictEqual({ id: 42, leads: [lead], perfil: null, origem })
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toStrictEqual(pedido)
+  })
+
+  it.each([
+    null, [], '1', true, {}, { latitude: 1, longitude: 2 },
+    { ...valida, latitude: '0' }, { ...valida, longitude: false },
+    { ...valida, latitude: null }, { ...valida, longitude: '' },
+    { ...valida, latitude: 90.01 }, { ...valida, longitude: -180.01 },
+    { ...valida, raio_km: 0 }, { ...valida, raio_km: -1 }, { ...valida, raio_km: 350.01 },
+    { ...valida, raio_km: null }, { ...valida, raio_km: '20.125' },
+  ])('omite metadados inválidos %j e preserva os leads', async (origem) => {
+    responder(201, { leads: [lead], origem })
+    await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual({ leads: [lead], perfil: null })
+  })
+
+  it('ignora valores não finitos na normalização, sem serializá-los como JSON', async () => {
+    for (const origem of [{ ...valida, latitude: NaN }, { ...valida, longitude: Infinity }, { ...valida, raio_km: Infinity }]) {
+      fetch.mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ leads: [lead], origem }) })
+      await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual({ leads: [lead], perfil: null })
+    }
+  })
+})
+
+it.each([5, 0, 12.34])('preserva distância %s no POST junto aos demais dados', async (distancia_km) => {
+  const comDistancia = { ...lead, distancia_km }
+  responder(201, { leads: [comDistancia] })
+  await expect(buscarEmpresasHttp(perfil)).resolves.toStrictEqual({ leads: [comDistancia], perfil: null })
+})
+
+it('descarta distância ausente ou inválida sem descartar o lead', async () => {
+  const invalidas = [null, -1, '1', true, {}, NaN, Infinity, -Infinity]
+  const leads = [lead, ...invalidas.map((distancia_km) => ({ ...lead, distancia_km }))]
+  expect(adaptarLeads(leads, { incluirDistancia: true })).toStrictEqual(leads.map(() => lead))
 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PerfilProspeccao from '../src/pages/PerfilProspeccao.jsx'
 import { buscarEmpresasSimuladas } from '../src/services/prospeccaoSimulada.js'
 
@@ -14,9 +14,11 @@ function preencher(rotulo, valor) {
 
 function preencherPerfil() {
   preencher('Nome do perfil', ' Meu perfil ')
-  preencher('Código CNAE', '6204-0/00')
+  preencher('Pesquisar por atividade ou código CNAE', '6204-0/00')
+  fireEvent.click(screen.getByRole('option', { name: /6204-0\/00/ }))
   preencher('Porte empresarial', '3')
   preencher('Município-alvo', '5208707')
+  fireEvent.click(screen.getByRole('option', { name: /Goiânia/ }))
 }
 
 function buscar() {
@@ -24,7 +26,12 @@ function buscar() {
 }
 
 describe('Página de prospecção', () => {
-  beforeEach(() => buscarEmpresasSimuladas.mockReset())
+  beforeEach(() => {
+    vi.stubEnv('VITE_RADARLEAD_MODO', 'simulado')
+    buscarEmpresasSimuladas.mockReset()
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
 
   it('exibe erros obrigatórios, foca o primeiro campo e impede a busca', () => {
     render(<PerfilProspeccao />)
@@ -41,25 +48,26 @@ describe('Página de prospecção', () => {
   it('rejeita peso fracionário e soma incorreta mantendo os valores digitados', () => {
     render(<PerfilProspeccao />)
     preencherPerfil()
+    alternarPesos()
     preencher('CNAE', '49.5')
     buscar()
     expect(screen.getByLabelText('CNAE')).toHaveAccessibleDescription('Informe um número inteiro entre 0 e 100.')
     preencher('CNAE', '49')
     buscar()
     expect(screen.getByLabelText('CNAE')).toHaveAccessibleDescription('A soma dos pesos deve ser exatamente 100.')
-    expect(screen.getByLabelText('Código CNAE')).toHaveValue('6204-0/00')
+    expect(screen.getByRole('button', { name: /Remover CNAE 6204000/ })).toBeInTheDocument()
     expect(screen.getByLabelText('CNAE')).toHaveValue(49)
     expect(buscarEmpresasSimuladas).not.toHaveBeenCalled()
   })
 
   it('adiciona e remove CNAEs sem aceitar duplicatas normalizadas', () => {
     render(<PerfilProspeccao />)
-    const adicionar = screen.getByRole('button', { name: 'Adicionar CNAE' })
-    preencher('Código CNAE', '0123-4/56')
-    fireEvent.click(adicionar)
-    preencher('Código CNAE', '0123456')
-    fireEvent.click(adicionar)
-    expect(screen.getByText('Este CNAE já foi adicionado.')).toBeInTheDocument()
+    preencher('Pesquisar por atividade ou código CNAE', '0111-3/01')
+    fireEvent.click(screen.getByRole('option', { name: /Cultivo de arroz/ }))
+    preencher('Pesquisar por atividade ou código CNAE', '0111301')
+    const repetida = screen.getByRole('option', { name: /Cultivo de arroz/ })
+    expect(repetida).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(repetida)
     const lista = screen.getByRole('list', { name: 'CNAEs adicionados' })
     const botoes = within(lista).getAllByRole('button')
     expect(botoes).toHaveLength(1)
@@ -78,6 +86,7 @@ describe('Página de prospecção', () => {
     expect(screen.getByText('Buscando empresas…')).toBeInTheDocument()
     const botao = screen.getByRole('button', { name: 'Buscar empresas' })
     expect(botao).toBeDisabled()
+    expect(botao).not.toHaveAccessibleDescription()
     expect(buscarEmpresasSimuladas).toHaveBeenCalledExactlyOnceWith({
       nome: 'Meu perfil', cnaes_desejados: ['6204000'], porte_desejado: 3,
       municipio_alvo_ibge: '5208707', peso_cnae: 50, peso_porte: 25, peso_localizacao: 25,
@@ -87,7 +96,9 @@ describe('Página de prospecção', () => {
       resposta.resolve([{ id: 'demo', razao_social: 'Empresa Exemplo', pontuacao: 100 }])
     })
     const resultados = screen.getByRole('region', { name: 'Resultados da busca' })
-    expect(within(resultados).getByText('Empresa Exemplo')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: /Perfil de Prospecção/i })).toBeInTheDocument()
+    expect(within(resultados).getByRole('heading', { level: 2, name: 'Resultados da busca' })).toBeInTheDocument()
+    expect(within(resultados).getByRole('heading', { level: 3, name: 'Empresa Exemplo' })).toBeInTheDocument()
     expect(botao.closest('form').compareDocumentPosition(resultados) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy()
     expect(botao).toBeEnabled()
@@ -135,11 +146,15 @@ it('descarta a resposta HTTP antiga e apresenta os dados do lead atual', async (
   const atual = Promise.withResolvers()
   const fetchControlado = vi.fn().mockReturnValueOnce(anterior.promise).mockReturnValueOnce(atual.promise)
   vi.stubEnv('VITE_RADARLEAD_MODO', 'http')
+  vi.stubEnv('VITE_RADARLEAD_API_URL', 'http://127.0.0.1:8000')
   vi.stubGlobal('fetch', fetchControlado)
 
   try {
     render(<PerfilProspeccao />)
     expect(screen.getByText(/Busca pela API do RadarLead/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Buscar empresas' })).toHaveAccessibleDescription(
+      /Ao buscar empresas, a API cadastra ou atualiza o perfil pelo nome informado/,
+    )
     preencherPerfil()
     buscar()
     preencher('Nome do perfil', 'Busca HTTP atual')
@@ -157,7 +172,7 @@ it('descarta a resposta HTTP antiga e apresenta os dados do lead atual', async (
     await act(async () => { anterior.resolve(resposta('Resultado HTTP antigo', '5208707')) })
     const cartao = screen.getByRole('article')
     expect(within(cartao).getByText('Resultado HTTP atual')).toBeInTheDocument()
-    expect(within(cartao).getByText('3304557')).toBeInTheDocument()
+    expect(within(cartao).getByText('Rio de Janeiro (RJ)')).toBeInTheDocument()
     expect(within(cartao).getByText('Empresa de pequeno porte')).toBeInTheDocument()
     expect(within(cartao).getByText('Novo')).toBeInTheDocument()
     expect(screen.queryByText('Resultado HTTP antigo')).not.toBeInTheDocument()
@@ -165,4 +180,114 @@ it('descarta a resposta HTTP antiga e apresenta os dados do lead atual', async (
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   }
+})
+
+
+function alternarPesos() {
+  fireEvent.click(screen.getByRole('button', { name: /Modo avançado|Voltar ao modo simples/ }))
+}
+
+function escolherPesos(nome) {
+  fireEvent.click(screen.getByRole('radio', { name: nome }))
+}
+
+function valoresAvancados() {
+  return within(screen.getByRole('group', { name: 'Pesos dos critérios' }))
+    .getAllByRole('spinbutton').map((campo) => Number(campo.value))
+}
+
+describe('Modos de configuração dos pesos', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_RADARLEAD_MODO', 'simulado')
+    buscarEmpresasSimuladas.mockReset().mockResolvedValue([])
+  })
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('inicia com Padrão e alterna os modos mantendo os valores efetivos', () => {
+    render(<PerfilProspeccao />)
+    const grupo = screen.getByRole('group', { name: 'Configurações predefinidas' })
+    expect(within(grupo).getAllByRole('radio')).toHaveLength(3)
+    const padrao = within(grupo).getByRole('radio', { name: 'Padrão' })
+    expect(padrao).toBeChecked()
+    expect(padrao).toHaveAccessibleDescription(/CNAE 50 · Porte 25 · Município-alvo 25/)
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+    alternarPesos()
+    expect(valoresAvancados()).toEqual([50, 25, 25])
+    alternarPesos()
+    escolherPesos('Priorizar porte')
+    alternarPesos()
+    expect(valoresAvancados()).toEqual([25, 50, 25])
+    alternarPesos()
+    escolherPesos('Priorizar município-alvo')
+    expect(screen.getByRole('radio', { name: 'Priorizar município-alvo' })).toBeChecked()
+    escolherPesos('Padrão')
+    expect(screen.getByRole('radio', { name: 'Padrão' })).toBeChecked()
+  })
+
+  it('preserva uma configuração personalizada e reconhece edição equivalente a preset', () => {
+    render(<PerfilProspeccao />)
+    alternarPesos()
+    preencher('CNAE', '40')
+    preencher('Porte', '35')
+    alternarPesos()
+    expect(screen.getByText('Configuração personalizada')).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { checked: true })).not.toBeInTheDocument()
+    alternarPesos()
+    expect(valoresAvancados()).toEqual([40, 35, 25])
+    preencher('CNAE', '25')
+    preencher('Porte', '50')
+    alternarPesos()
+    expect(screen.getByRole('radio', { name: 'Priorizar porte' })).toBeChecked()
+    alternarPesos()
+    preencher('CNAE', '40')
+    preencher('Porte', '35')
+    alternarPesos()
+    escolherPesos('Priorizar município-alvo')
+    alternarPesos()
+    expect(valoresAvancados()).toEqual([25, 25, 50])
+  })
+
+  it.each(['49', '51', '-1', '101', '49.5', ''])('preserva e bloqueia o peso inválido %j no modo simples', async (valor) => {
+    render(<PerfilProspeccao />)
+    preencherPerfil()
+    alternarPesos()
+    preencher('CNAE', valor)
+    alternarPesos()
+    expect(screen.getByRole('alert')).toHaveTextContent('Pesos inválidos.')
+    buscar()
+    expect(screen.getByRole('button', { name: 'Modo avançado' })).toHaveFocus()
+    expect(buscarEmpresasSimuladas).not.toHaveBeenCalled()
+    alternarPesos()
+    expect(screen.getByRole('spinbutton', { name: 'CNAE' })).toHaveValue(valor === '' ? null : Number(valor))
+    alternarPesos()
+    escolherPesos('Priorizar porte')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    buscar()
+    const lista = await screen.findByRole('region', { name: 'Resultados da busca' })
+    expect(within(lista).getByText('Nenhuma empresa encontrada')).toBeInTheDocument()
+    expect(buscarEmpresasSimuladas).toHaveBeenCalledExactlyOnceWith({
+      nome: 'Meu perfil', cnaes_desejados: ['6204000'], porte_desejado: 3,
+      municipio_alvo_ibge: '5208707', peso_cnae: 25, peso_porte: 50, peso_localizacao: 25,
+    })
+  })
+
+  it('preserva os resultados ao mudar só o modo e invalida ao mudar os pesos', async () => {
+    render(<PerfilProspeccao />)
+    preencherPerfil()
+    buscar()
+    const resultados = await screen.findByRole('region', { name: 'Resultados da busca' })
+    alternarPesos()
+    expect(resultados).toBeInTheDocument()
+    preencher('CNAE', '0')
+    preencher('Porte', '75')
+    expect(resultados).not.toBeInTheDocument()
+    buscar()
+    const lista = await screen.findByRole('region', { name: 'Resultados da busca' })
+    expect(within(lista).getByText('Nenhuma empresa encontrada')).toBeInTheDocument()
+    expect(buscarEmpresasSimuladas).toHaveBeenLastCalledWith(expect.objectContaining({ peso_cnae: 0, peso_porte: 75 }))
+    alternarPesos()
+    escolherPesos('Priorizar porte')
+    expect(screen.queryByRole('region', { name: 'Resultados da busca' })).not.toBeInTheDocument()
+  })
 })

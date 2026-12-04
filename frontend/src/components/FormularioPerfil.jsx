@@ -1,16 +1,20 @@
 import { useState } from 'react'
+import OrigemProspeccao from './OrigemProspeccao.jsx'
+import useCatalogoCoordenadas from './useCatalogoCoordenadas.js'
+import { origemInicial, validarOrigem } from '../utils/origemProspeccao.js'
+import ProdutoDoPerfil from './ProdutoDoPerfil.jsx'
+import PesquisaCnae from './PesquisaCnae.jsx'
+import PesquisaMunicipio from './PesquisaMunicipio.jsx'
+import PesosPerfil from './PesosPerfil.jsx'
 import {
   criterios,
-  municipiosProvisorios,
   portesPerfil,
-  prepararCnae,
   totalizarPesos,
   validarPerfil,
 } from '../utils/perfilProspeccao.js'
 
 const estiloCampo = 'w-full min-w-0 rounded-lg border border-controle bg-superficie px-3 py-2.5 text-texto aria-invalid:border-erro'
 const estiloBotao = 'rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors'
-const formatoTotal = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits: 15 })
 
 function ErroCampo({ campo, mensagem }) {
   return mensagem && (
@@ -20,17 +24,19 @@ function ErroCampo({ campo, mensagem }) {
   )
 }
 
-export default function FormularioPerfil({ onBuscar, onAlterar, buscando }) {
-  const [nome, setNome] = useState('')
-  const [cnae, setCnae] = useState('')
-  const [cnaes, setCnaes] = useState([])
-  const [porte, setPorte] = useState('')
-  const [municipio, setMunicipio] = useState('')
+export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associacao, modo, perfilInicial }) {
+  const [configuracaoOrigem, setConfiguracaoOrigem] = useState(origemInicial)
+  const catalogo = useCatalogoCoordenadas(modo === 'http' && configuracaoOrigem.modo === 'municipio')
+  const [nome, setNome] = useState(perfilInicial?.nome ?? '')
+  const [cnaes, setCnaes] = useState(perfilInicial?.cnaes_desejados ?? [])
+  const [porte, setPorte] = useState(perfilInicial ? String(perfilInicial.porte_desejado) : '')
+  const [municipio, setMunicipio] = useState(perfilInicial?.municipio_alvo_ibge ?? '')
   const [pesos, setPesos] = useState(() => Object.fromEntries(
-    criterios.map(({ chave, inicial }) => [chave, inicial]),
+    criterios.map(({ chave, inicial }) => [chave, perfilInicial ? String(perfilInicial[chave]) : inicial]),
   ))
   const [erros, setErros] = useState({})
-  const total = totalizarPesos(pesos)
+  const porteIndisponivel = porte !== '' && !portesPerfil.some(({ codigo }) => String(codigo) === porte)
+
 
   function atributosCampo(campo, ajuda) {
     return {
@@ -49,38 +55,30 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando }) {
     onAlterar()
   }
 
-  function adicionarCnae() {
-    const { codigo, erro } = prepararCnae(cnae, cnaes)
-    if (erro) {
-      setErros((anteriores) => ({ ...anteriores, cnae: erro }))
-      return
-    }
-    limparValidacao('cnae')
-    setCnaes([...cnaes, codigo])
-    setCnae('')
-  }
-
-  function removerCnae(codigo) {
-    limparValidacao('cnae')
-    setCnaes(cnaes.filter((atual) => atual !== codigo))
-  }
-
   function enviar(evento) {
     evento.preventDefault()
     if (buscando) return
-    const resultado = validarPerfil({ nome, cnaes, cnae, porte, municipio, pesos })
-    setErros(resultado.erros ?? {})
+    const resultado = validarPerfil({ nome, cnaes, porte, municipio, pesos })
+    const geografia = modo === 'http' ? validarOrigem(configuracaoOrigem, catalogo.dados) : { erros: {} }
+    const errosEnvio = { ...resultado.erros, ...geografia.erros }
+    setErros(errosEnvio)
 
-    if (resultado.erros) {
-      const primeiroCampo = Object.keys(resultado.erros)[0]
+    const ordemCampos = ['nome', 'cnae', 'porte', 'municipio', 'municipioOrigem', 'latitude', 'longitude', 'raio',
+      ...criterios.map(({ chave }) => chave), 'totalPesos']
+    const primeiroCampo = ordemCampos.find((campo) => errosEnvio[campo])
+    if (primeiroCampo) {
       const campoFoco = primeiroCampo === 'totalPesos' ? 'peso_cnae' : primeiroCampo
-      evento.currentTarget.elements.namedItem(campoFoco)?.focus()
+      const controle = evento.currentTarget.elements.namedItem(campoFoco)
+      const alternativa = primeiroCampo === 'municipioOrigem' && evento.currentTarget.querySelector('#modo-origem-municipio')
+      const erroPeso = primeiroCampo === 'totalPesos' || criterios.some(({ chave }) => chave === primeiroCampo)
+      const alvo = controle || alternativa || (erroPeso && evento.currentTarget.querySelector('#modo-pesos'))
+      alvo?.focus()
       return
     }
 
-    setCnaes(resultado.perfilValidado.cnaes_desejados)
-    setCnae('')
-    onBuscar(resultado.perfilValidado)
+    onBuscar(geografia.origem
+      ? { ...resultado.perfilValidado, origem: geografia.origem }
+      : resultado.perfilValidado)
   }
 
   return (
@@ -94,58 +92,31 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando }) {
           value={nome}
           onChange={(evento) => {
             setNome(evento.target.value)
+            associacao?.mudarNome()
             limparValidacao('nome')
+          }}
+          onBlur={() => {
+            if (associacao?.consulta.etapa === 'inicial') associacao.consultar(nome)
           }}
           className={estiloCampo}
         />
         <ErroCampo campo="nome" mensagem={erros.nome} />
       </div>
 
+      {associacao && <ProdutoDoPerfil associacao={associacao} nome={nome} buscando={buscando} />}
+
       <fieldset className="min-w-0 space-y-3">
         <legend className="mb-2 font-semibold text-marinho">CNAEs desejados</legend>
-        <label htmlFor="cnae" className="block text-sm font-medium">Código CNAE</label>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            {...atributosCampo('cnae', 'cnae-ajuda')}
-            name="cnae"
-            value={cnae}
-            onChange={(evento) => {
-              setCnae(evento.target.value)
-              limparValidacao('cnae')
-            }}
-            onKeyDown={(evento) => {
-              if (evento.key === 'Enter' && !evento.nativeEvent.isComposing) {
-                evento.preventDefault()
-                adicionarCnae()
-              }
-            }}
-            className={estiloCampo}
-          />
-          <button type="button" onClick={adicionarCnae} className={`${estiloBotao} border border-acao bg-acao-suave text-acao hover:bg-turquesa/20 sm:shrink-0`}>
-            Adicionar CNAE
-          </button>
-        </div>
-        <p id="cnae-ajuda" className="text-sm text-suave">
-          Informe pelo menos um código. Exemplo: 6204000 ou 6204-0/00.
-        </p>
-        <div aria-live="polite">
-          <ErroCampo campo="cnae" mensagem={erros.cnae} />
-          {cnaes.length > 0 && (
-            <ul aria-label="CNAEs adicionados" className="flex flex-wrap gap-2">
-              {cnaes.map((codigo) => (
-                <li key={codigo}>
-                  <button
-                    type="button"
-                    onClick={() => removerCnae(codigo)}
-                    className={`${estiloBotao} bg-fundo text-texto hover:bg-acao-suave hover:text-acao`}
-                  >
-                    Remover CNAE {codigo}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <PesquisaCnae
+          atributos={atributosCampo('cnae', 'cnae-ajuda')}
+          estiloCampo={estiloCampo}
+          selecionados={cnaes}
+          onAlterar={(codigos) => {
+            setCnaes(codigos)
+            limparValidacao('cnae')
+          }}
+        />
+        <ErroCampo campo="cnae" mensagem={erros.cnae} />
       </fieldset>
 
       <div className="grid gap-5 border-y border-divisor py-6 sm:grid-cols-2">
@@ -163,6 +134,7 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando }) {
             className={estiloCampo}
           >
             <option value="">Selecione o porte</option>
+            {porteIndisponivel && <option value={porte}>Código salvo {porte} (selecione um porte disponível)</option>}
             {portesPerfil.map(({ codigo, rotulo }) => (
               <option key={codigo} value={codigo}>{rotulo}</option>
             ))}
@@ -171,61 +143,65 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando }) {
         </div>
 
         <div>
-          <label htmlFor="municipio" className="mb-2 block text-sm font-semibold">Município-alvo</label>
-          <select
-            {...atributosCampo('municipio', 'municipio-ajuda')}
-            name="municipio"
-            required
-            value={municipio}
-            onChange={(evento) => {
-              setMunicipio(evento.target.value)
+          <PesquisaMunicipio
+            atributos={atributosCampo('municipio', 'municipio-ajuda')}
+            codigo={municipio}
+            estiloCampo={estiloCampo}
+            onAlterar={(codigo) => {
+              setMunicipio(codigo)
               limparValidacao('municipio')
             }}
-            className={estiloCampo}
-          >
-            <option value="">Selecione o município</option>
-            {municipiosProvisorios.map(({ nome, uf, codigo }) => (
-              <option key={codigo} value={codigo}>{nome} ({uf}) · {codigo}</option>
-            ))}
-          </select>
-          <p id="municipio-ajuda" className="mt-1 text-sm text-suave">Lista provisória com códigos oficiais do IBGE.</p>
+          />
           <ErroCampo campo="municipio" mensagem={erros.municipio} />
         </div>
       </div>
 
-      <fieldset className="min-w-0 space-y-3">
-        <legend className="mb-2 font-semibold text-marinho">Pesos dos critérios</legend>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {criterios.map(({ chave, rotulo }) => (
-            <div key={chave}>
-              <label htmlFor={chave} className="mb-2 block text-sm font-medium">{rotulo}</label>
-              <input
-                {...atributosCampo(chave, erros.totalPesos && 'totalPesos-erro')}
-                name={chave}
-                type="number"
-                min="0"
-                max="100"
-                step="1"
-                required
-                value={pesos[chave]}
-                onChange={(evento) => {
-                  setPesos({ ...pesos, [chave]: evento.target.value })
-                  limparValidacao(chave, 'totalPesos')
-                }}
-                className={estiloCampo}
-              />
-              <ErroCampo campo={chave} mensagem={erros[chave]} />
-            </div>
-          ))}
-        </div>
-        <output htmlFor={criterios.map(({ chave }) => chave).join(' ')} className="block rounded-lg bg-fundo px-4 py-2.5 text-sm font-semibold text-texto">
-          Total dos pesos: {total === null ? 'indisponível' : formatoTotal.format(total)}
-        </output>
-        <ErroCampo campo="totalPesos" mensagem={erros.totalPesos} />
-      </fieldset>
+      <OrigemProspeccao
+        modoHttp={modo === 'http'}
+        configuracao={configuracaoOrigem}
+        catalogo={catalogo}
+        atributosCampo={atributosCampo}
+        estiloCampo={estiloCampo}
+        renderizarErro={(campo) => <ErroCampo campo={campo} mensagem={erros[campo]} />}
+        onAlterar={(campo, valor) => {
+          setConfiguracaoOrigem((atual) => ({ ...atual, [campo]: valor }))
+          setErros((atuais) => ({ ...atuais, municipioOrigem: undefined, latitude: undefined, longitude: undefined, raio: undefined }))
+          onAlterar()
+        }}
+      />
 
+      {perfilInicial && totalizarPesos(pesos) !== 100 && (
+        <p role="status" className="text-sm font-medium text-erro">
+          Para buscar com este perfil, ajuste os pesos para números inteiros de 0 a 100 com soma 100. Os valores originais continuam nos perfis salvos.
+        </p>
+      )}
+      <PesosPerfil
+        iniciarAvancado={!!perfilInicial && totalizarPesos(pesos) !== 100}
+        pesos={pesos}
+        erros={erros}
+        atributosCampo={atributosCampo}
+        estiloCampo={estiloCampo}
+        renderizarErro={(campo) => <ErroCampo campo={campo} mensagem={erros[campo]} />}
+        onEditar={(chave, valor) => {
+          setPesos((atuais) => ({ ...atuais, [chave]: valor }))
+          limparValidacao(chave, 'totalPesos')
+        }}
+        onEscolher={(valores) => {
+          setPesos(valores)
+          setErros(({ peso_cnae, peso_porte, peso_localizacao, totalPesos, ...demais }) => demais)
+          onAlterar()
+        }}
+      />
+
+      {modo === 'http' && (
+        <p id="aviso-gravacao-perfil" className="text-sm text-suave">
+          O perfil de cliente ideal descreve as empresas que você quer encontrar. Ao buscar empresas, a API cadastra
+          ou atualiza o perfil pelo nome informado.
+        </p>
+      )}
       <button
         type="submit"
+        aria-describedby={modo === 'http' ? 'aviso-gravacao-perfil' : undefined}
         disabled={buscando}
         className={`${estiloBotao} min-h-11 w-full bg-turquesa text-marinho hover:bg-turquesa/80 disabled:cursor-wait disabled:bg-acao-suave disabled:text-acao sm:w-auto`}
       >
