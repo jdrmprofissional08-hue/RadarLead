@@ -8,6 +8,7 @@ from enum import Enum
 from typing import Optional
 
 from src.dominio import validacao
+from src.dominio.entidade import EntidadeDominio
 from src.excecoes import DadosInvalidosError
 
 
@@ -19,7 +20,7 @@ class StatusLead(str, Enum):
 
 
 @dataclass
-class Lead:
+class Lead(EntidadeDominio):
     cnpj: str
     razao_social: str
     pontuacao: float
@@ -89,6 +90,13 @@ class Lead:
             justificativas=[str(j) for j in justificativas],
             distancia_km=distancia,
         )
+
+    @property
+    def identidade(self):
+        return self.cnpj
+
+    def resumo(self) -> str:
+        return f"{self.cnpj} - {self.razao_social} ({self.pontuacao:g} pontos)"
 
     def to_dict(self) -> dict:
         return {

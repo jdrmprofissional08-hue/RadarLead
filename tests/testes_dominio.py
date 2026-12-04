@@ -518,5 +518,74 @@ class TestChaveDeNome(unittest.TestCase):
         self.assertNotEqual(validacao.chave_de_nome("TI A"), validacao.chave_de_nome("TI B"))
 
 
+class TestHierarquiaDeEntidades(unittest.TestCase):
+    """Herança, abstração, polimorfismo, super(), __str__ e __repr__ do domínio."""
+
+    def entidades(self):
+        empresa = empresa_valida()
+        return [
+            empresa,
+            Lead(cnpj=empresa.cnpj, razao_social="Alfa", pontuacao=87.5),
+            Perfil(nome="TI", cnaes_desejados=["6204000"], porte_desejado=3,
+                   municipio_alvo_ibge="5208707"),
+            Prospeccao(perfil_id=1),
+            EmpresaUsuaria(nome="Minha Empresa", cnpj="11222333000181", email="a@b.com"),
+            Produto(nome="Sistema ERP"),
+        ]
+
+    def test_base_e_abstrata(self):
+        from src.dominio.entidade import EntidadeDominio, EntidadePersistida
+        with self.assertRaises(TypeError):
+            EntidadeDominio()
+        with self.assertRaises(TypeError):
+            EntidadePersistida()
+
+    def test_todas_as_entidades_herdam_da_base(self):
+        from src.dominio.entidade import EntidadeDominio, EntidadePersistida
+        for entidade in self.entidades():
+            self.assertIsInstance(entidade, EntidadeDominio)
+        for classe in (Perfil, Prospeccao, EmpresaUsuaria, Produto):
+            self.assertTrue(issubclass(classe, EntidadePersistida))
+        self.assertFalse(issubclass(Empresa, EntidadePersistida))
+
+    def test_polimorfismo_no_mesmo_codigo(self):
+        for entidade in self.entidades():
+            with self.subTest(type(entidade).__name__):
+                self.assertIsInstance(entidade.to_dict(), dict)
+                self.assertTrue(entidade.resumo())
+                self.assertTrue(str(entidade).startswith(type(entidade).__name__ + ": "))
+
+    def test_identidade(self):
+        empresa, lead, perfil, prospeccao, usuaria, produto = self.entidades()
+        self.assertEqual(empresa.identidade, empresa.cnpj)
+        self.assertEqual(lead.identidade, empresa.cnpj)
+        for persistida in (perfil, prospeccao, usuaria, produto):
+            self.assertIsNone(persistida.identidade)
+            self.assertFalse(persistida.foi_salva)
+            persistida.id = 7
+            self.assertEqual(persistida.identidade, 7)
+            self.assertTrue(persistida.foi_salva)
+
+    def test_str_e_repr(self):
+        _, lead, perfil, *_ = self.entidades()
+        self.assertEqual(str(perfil), "Perfil: TI")
+        self.assertIn("87.5", str(lead))
+        self.assertIn("pontos", str(lead))
+        self.assertIn("nome='TI'", repr(perfil))
+        self.assertIn("Perfil(", repr(perfil))
+
+    def test_validacao_continua_funcionando_pela_cadeia_do_super(self):
+        with self.assertRaises(PerfilInvalidoError):
+            Perfil(nome="", cnaes_desejados=["6204000"], porte_desejado=3,
+                   municipio_alvo_ibge="5208707")
+        with self.assertRaises(ProdutoInvalidoError):
+            Produto(nome="  ")
+
+    def test_igualdade_ignora_a_distancia_do_lead(self):
+        a = Lead(cnpj="11222333000181", razao_social="A", pontuacao=10, distancia_km=1.0)
+        b = Lead(cnpj="11222333000181", razao_social="A", pontuacao=10, distancia_km=9.0)
+        self.assertEqual(a, b)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,17 +6,19 @@ from dataclasses import dataclass
 from typing import Optional
 
 from src.dominio import validacao
+from src.dominio.entidade import EntidadePersistida
 from src.excecoes import EmpresaUsuariaInvalidaError, ProdutoInvalidoError
 
 
 @dataclass
-class EmpresaUsuaria:
+class EmpresaUsuaria(EntidadePersistida):
     nome: str
     cnpj: str
     email: str
     id: Optional[int] = None
 
     def __post_init__(self):
+        super().__post_init__()
         try:
             self.nome = validacao.validar_texto(self.nome, "Nome da empresa")
             self.cnpj = validacao.normalizar_cnpj(self.cnpj)
@@ -29,6 +31,9 @@ class EmpresaUsuaria:
                 self.id = validacao.validar_inteiro(self.id, "Id da empresa")
         except ValueError as erro:
             raise EmpresaUsuariaInvalidaError(str(erro)) from erro
+
+    def resumo(self) -> str:
+        return f"{self.nome} ({self.cnpj})"
 
     def to_dict(self) -> dict:
         return {
@@ -54,13 +59,14 @@ class EmpresaUsuaria:
 
 
 @dataclass
-class Produto:
+class Produto(EntidadePersistida):
     nome: str
     descricao: Optional[str] = None
     empresa_usuaria_id: Optional[int] = None
     id: Optional[int] = None
 
     def __post_init__(self):
+        super().__post_init__()
         try:
             self.nome = validacao.validar_texto(self.nome, "Nome do produto")
             if self.descricao is not None:
@@ -76,6 +82,9 @@ class Produto:
                     setattr(self, campo, validacao.validar_inteiro(valor, rotulo))
         except ValueError as erro:
             raise ProdutoInvalidoError(str(erro)) from erro
+
+    def resumo(self) -> str:
+        return self.nome
 
     def to_dict(self) -> dict:
         return {

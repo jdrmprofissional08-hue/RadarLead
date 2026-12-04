@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from src.dominio import validacao
+from src.dominio.entidade import EntidadePersistida
 from src.excecoes import PerfilInvalidoError
 
 
@@ -20,7 +21,7 @@ def _inteiro_se_redondo(valor):
 
 
 @dataclass
-class Perfil:
+class Perfil(EntidadePersistida):
     nome: str
     cnaes_desejados: list[str]
     porte_desejado: int
@@ -34,6 +35,7 @@ class Perfil:
     produto_id: Optional[int] = None
 
     def __post_init__(self):
+        super().__post_init__()
         try:
             self.nome = validacao.validar_texto(self.nome, "Nome do perfil")
 
@@ -108,6 +110,9 @@ class Perfil:
             raise ValueError(f"Capital mínimo deve ser um número, recebido: {valor!r}")
         if not math.isfinite(valor) or valor < 0:
             raise ValueError(f"Capital mínimo não pode ser negativo, recebido: {valor!r}")
+
+    def resumo(self) -> str:
+        return self.nome
 
     def to_dict(self) -> dict:
         """Formato esperado pelos recomendadores (chaves do contrato do José)."""

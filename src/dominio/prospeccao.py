@@ -8,6 +8,7 @@ from enum import Enum
 from typing import Optional
 
 from src.dominio import validacao
+from src.dominio.entidade import EntidadePersistida
 from src.dominio.lead import Lead
 from src.excecoes import DadosInvalidosError
 
@@ -19,13 +20,16 @@ class StatusProspeccao(str, Enum):
 
 
 @dataclass
-class Prospeccao:
+class Prospeccao(EntidadePersistida):
     perfil_id: int
     leads: list[Lead] = field(default_factory=list)
     total_empresas_avaliadas: int = 0
     criada_em: datetime = field(default_factory=datetime.now)
     status: StatusProspeccao = StatusProspeccao.CONCLUIDA
     id: Optional[int] = None
+
+    def resumo(self) -> str:
+        return f"perfil {self.perfil_id}, {len(self.leads)} lead(s)"
 
     def to_dict(self) -> dict:
         return {

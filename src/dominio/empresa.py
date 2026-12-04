@@ -7,11 +7,12 @@ from datetime import date
 from typing import Optional
 
 from src.dominio import validacao
+from src.dominio.entidade import EntidadeDominio
 from src.excecoes import EmpresaInvalidaError
 
 
 @dataclass
-class Empresa:
+class Empresa(EntidadeDominio):
     cnpj: str
     razao_social: str
     cnae_principal: str
@@ -31,6 +32,7 @@ class Empresa:
     data_situacao: Optional[date] = None
 
     def __post_init__(self):
+        super().__post_init__()
         try:
             self.cnpj = validacao.normalizar_cnpj(self.cnpj)
             self.razao_social = validacao.validar_texto(
@@ -70,6 +72,13 @@ class Empresa:
     def ativa(self) -> bool:
         """True só quando a situação é conhecida e igual a 2 (ativa)."""
         return self.situacao_cadastral == 2
+
+    @property
+    def identidade(self):
+        return self.cnpj
+
+    def resumo(self) -> str:
+        return f"{self.cnpj} - {self.razao_social}"
 
     def to_dict(self) -> dict:
         """Formato esperado pelos recomendadores (chaves do contrato do José)."""
