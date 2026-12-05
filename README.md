@@ -65,8 +65,6 @@ RadarLead/
 │   ├── banco_mysql.md                   # Guia de configuração e importação MySQL
 │   ├── RELATORIO_FINAL_DE_VALIDACAO.md  # Evidências de validação final
 │   ├── uml/                             # Diagramas UML inicial e finais (.mmd)
-│   ├── relatorios/                      # Relatório Final de POO (PDF)
-│   ├── padroes/                         # Pesquisa dos 5 Padrões de Projeto (PDF)
 │   ├── testes/                          # Evidências detalhadas das suítes de teste
 │   └── apresentacao/                    # Roteiro de defesa oral (12–15 min)
 ├── sql/                                 # Scripts DDL/DML MySQL e PostgreSQL
@@ -145,32 +143,58 @@ Consulte [`docs/banco_mysql.md`](docs/banco_mysql.md) para detalhes de configura
 
 ## 9. Instalação e Execução (Windows / PowerShell)
 
-### Backend Python
+### Pré-requisitos
+- **Python 3.10+** (validado em Python 3.14.7)
+- **Node.js 20+** e **npm** (validado em Node v22.23.2 / npm 10.9.8)
+- **MySQL 8.0.19+** *(opcional — dispensado no modo `--demo`)*
+
+### Passo 1 — Clonar e configurar o ambiente Python
 
 ```powershell
-# 1. Criar e ativar ambiente virtual
+git clone https://github.com/jdrmprofissional08-hue/RadarLead.git
+cd RadarLead
+
+# Criar e ativar o ambiente virtual
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# 2. Instalar dependências
+# Instalar dependências (Flask, PyMySQL, psycopg2-binary)
 pip install -r requirements.txt
+```
 
-# 3. Iniciar API em modo demonstração (dados fictícios em memória)
+> Caso o PowerShell bloqueie a ativação do `.venv`, execute antes: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+### Passo 2 — Iniciar o Backend
+
+**Opção A — Modo demonstração (sem banco de dados, ideal para testar rapidamente):**
+
+```powershell
 python -m src.api --demo
 ```
 
-A API sobe em `http://127.0.0.1:8000` (verifique em `http://127.0.0.1:8000/api/saude`).
+A API sobe em `http://127.0.0.1:8000` com 7 empresas fictícias carregadas em memória. Verifique em `http://127.0.0.1:8000/api/saude`.
 
-### Backend com MySQL
+**Opção B — Demonstração rápida via terminal (sem servidor HTTP):**
 
 ```powershell
-$env:RADARLEAD_MYSQL_URL = "mysql://USUARIO:SENHA@localhost:3306/radarlead"
-python -m src.api
+python main.py
 ```
+
+**Opção C — Com MySQL (persistência real):**
+
+1. Importe o esquema completo no MySQL (`sql/mysql/radarlead_completo.sql`):
+   ```powershell
+   mysql -u root -p < sql/mysql/radarlead_completo.sql
+   ```
+2. Defina a variável de ambiente e inicie a API:
+   ```powershell
+   $env:RADARLEAD_MYSQL_URL = "mysql://USUARIO:SENHA@localhost:3306/radarlead"
+   python -m src.api
+   ```
 
 > Nunca versione senhas ou arquivos `.env` com credenciais reais.
 
-### Frontend React
+### Passo 3 — Iniciar o Frontend React (em outro terminal)
 
 ```powershell
 cd frontend
@@ -178,7 +202,30 @@ npm ci
 npm run dev
 ```
 
-Acesse `http://localhost:5173`.
+Acesse `http://localhost:5173` no navegador.
+
+### Variáveis de Ambiente e Opções da API
+
+| Variável / Opção | Padrão | Finalidade |
+|---|---|---|
+| `--demo` | desligado | Carrega 7 empresas fictícias em memória |
+| `--host`, `--porta` | `127.0.0.1`, `8000` | Endereço e porta do servidor Flask |
+| `RADARLEAD_MYSQL_URL` | vazio (memória) | URL de conexão MySQL (`mysql://user:pass@host:3306/radarlead`) |
+| `RADARLEAD_EMPRESA_USUARIA_ID` | primeira do banco | ID da empresa usuária atual no modo MySQL |
+| `RADARLEAD_CORS_ORIGENS` | `http://localhost:5173,http://127.0.0.1:5173` | Origens liberadas para o frontend (`*` libera todas) |
+| `RADARLEAD_FORNECEDOR_LAT` / `_LON` | `-16.6799` / `-49.2550` | Coordenadas padrão de origem (Goiânia) |
+| `RADARLEAD_RAIO_KM` | `350` | Raio máximo padrão da busca (até 350 km) |
+
+### Principais Rotas HTTP
+
+| Método e Rota | Descrição |
+|---|---|
+| `GET /api/saude` | Verifica se a API está ativa e o modo de operação |
+| `GET` / `PUT /api/empresa-usuaria` | Consulta ou cadastra/atualiza a empresa usuária atual |
+| `GET` / `POST /api/produtos` | Lista ou cadastra produtos da empresa usuária |
+| `POST /api/prospeccoes` | Salva/atualiza o perfil, executa a prospecção e devolve os leads |
+| `GET /api/prospeccoes` e `GET /api/prospeccoes/<id>` | Consulta histórico e detalhes de uma prospecção |
+| `GET /api/perfis` | Lista os perfis salvos da empresa usuária |
 
 ---
 
@@ -224,7 +271,11 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/prospeccoes" `
 
 ## 12. Erros Comuns, Limitações e Documentação Complementar
 
-- **Pesos não somam 100:** a API retorna HTTP `400` (`dados_invalidos`).
+- **Pesos não somam 100:** a API retorna HTTP `400` (`dados_invalidos`). Garanta que `peso_cnae + peso_porte + peso_localizacao = 100`.
+- **Erro ao ativar `.venv` no PowerShell:** execute `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` e tente novamente.
+- **Porta `8000` ocupada:** inicie a API em outra porta com `python -m src.api --demo --porta 8010`.
+- **Banco indisponível (HTTP `503`):** verifique se o serviço MySQL está ativo e se `RADARLEAD_MYSQL_URL` está correta (ou use `--demo` para rodar sem banco).
 - **Empresa sem coordenadas no CEP:** caso não haja centróide configurado, a empresa é descartada pelo `FiltroElegibilidade` (`Geolocalização indisponível ou inválida`), preservando a integridade do filtro geográfico.
 - **Modo demonstração:** a API opera com uma única empresa usuária atual, sem autenticação multiusuário.
+- **Documentação complementar:** [`docs/contrato_api.md`](docs/contrato_api.md), [`docs/banco_mysql.md`](docs/banco_mysql.md), [`docs/uml/README.md`](docs/uml/README.md), [`docs/testes/evidencias_testes.md`](docs/testes/evidencias_testes.md) e [`docs/apresentacao/roteiro_apresentacao.md`](docs/apresentacao/roteiro_apresentacao.md).
 - **Declaração de assistência por IA:** este projeto contou com apoio de ferramentas de inteligência artificial para revisão arquitetural, consolidação de testes, documentação e diagramação, mantendo autoria e compreensão integral pelos quatro integrantes da equipe.

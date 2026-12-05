@@ -21,8 +21,6 @@ Todas as fases de auditoria, correção estrutural de POO, reimplementação do 
 - [x] Build de produção (`Vite`): **OK**.
 - [x] Execução ponta a ponta da API `--demo` validada via HTTP real.
 - [x] Diagramas UML inicial (reconstrução) e finais em `docs/uml/`.
-- [x] Relatório Final de POO (formato ABNT, 7 páginas) em `docs/relatorios/Relatorio_Final_POO_RadarLead.pdf`.
-- [x] Pesquisa dos Cinco Padrões de Projeto (10 páginas) em `docs/padroes/Pesquisa_Padroes_Projeto_RadarLead.pdf`.
 - [x] Roteiro de apresentação em `docs/apresentacao/roteiro_apresentacao.md`.
 - [x] Nenhuma credencial ou senha exposta no repositório.
 
