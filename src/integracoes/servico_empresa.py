@@ -6,13 +6,14 @@ from src.integracoes.normalizador import Normalizador
 class ServicoConsultaEmpresa:
     """Consulta CNPJ e CEP e prepara os dados da empresa."""
 
-    def __init__(self, cliente=None, normalizador=None):
+    def __init__(self, cliente=None, normalizador=None, provedor_centroide=None):
         self.cliente = (
             cliente if cliente is not None else ClienteBrasilAPI()
         )
         self.normalizador = (
             normalizador if normalizador is not None else Normalizador()
         )
+        self.provedor_centroide = provedor_centroide
 
     def consultar_dados(self, cnpj: str) -> dict:
         """Devolve os dados normalizados para o RadarLead."""
@@ -62,10 +63,33 @@ class ServicoConsultaEmpresa:
                 "Municipio do CEP diverge do municipio do CNPJ"
             )
 
-        # 6. Reune as informacoes.
+        # 6. Reune as informacoes e registra origem/precisao da localizacao.
         empresa["cep"] = endereco["cep"]
-        empresa["latitude"] = endereco["latitude"]
-        empresa["longitude"] = endereco["longitude"]
+        latitude = endereco["latitude"]
+        longitude = endereco["longitude"]
+
+        if latitude is not None and longitude is not None:
+            empresa["latitude"] = latitude
+            empresa["longitude"] = longitude
+            empresa["origem_localizacao"] = "cep"
+            empresa["precisao_localizacao"] = "exata"
+        elif self.provedor_centroide is not None:
+            centroide = self.provedor_centroide(ibge_empresa)
+            if centroide is not None:
+                empresa["latitude"] = float(centroide[0])
+                empresa["longitude"] = float(centroide[1])
+                empresa["origem_localizacao"] = "municipio_centroide"
+                empresa["precisao_localizacao"] = "aproximada_municipio"
+            else:
+                empresa["latitude"] = None
+                empresa["longitude"] = None
+                empresa["origem_localizacao"] = "nao_informada"
+                empresa["precisao_localizacao"] = "desconhecida"
+        else:
+            empresa["latitude"] = None
+            empresa["longitude"] = None
+            empresa["origem_localizacao"] = "nao_informada"
+            empresa["precisao_localizacao"] = "desconhecida"
 
         return empresa
 

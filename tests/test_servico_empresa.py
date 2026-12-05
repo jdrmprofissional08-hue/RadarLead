@@ -110,6 +110,31 @@ class TestServicoConsultaEmpresa(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.servico.consultar_dados("19131243000197")
 
+    def test_registra_origem_e_precisao_cep(self):
+        empresa = self.servico.consultar_dados("19131243000197")
+        self.assertEqual(empresa["origem_localizacao"], "cep")
+        self.assertEqual(empresa["precisao_localizacao"], "exata")
+
+    def test_cep_sem_coordenadas_usa_centroide_como_aproximacao(self):
+        self.dados_cep["location"] = {"coordinates": {}}
+        servico = ServicoConsultaEmpresa(
+            cliente=self.cliente,
+            provedor_centroide=lambda ibge: (-18.1660, -47.9440) if ibge == "5205109" else None,
+        )
+        empresa = servico.consultar_dados("19131243000197")
+        self.assertEqual(empresa["latitude"], -18.1660)
+        self.assertEqual(empresa["longitude"], -47.9440)
+        self.assertEqual(empresa["origem_localizacao"], "municipio_centroide")
+        self.assertEqual(empresa["precisao_localizacao"], "aproximada_municipio")
+
+    def test_cep_sem_coordenadas_e_sem_centroide_nao_inventa(self):
+        self.dados_cep["location"] = {"coordinates": {}}
+        empresa = self.servico.consultar_dados("19131243000197")
+        self.assertIsNone(empresa["latitude"])
+        self.assertIsNone(empresa["longitude"])
+        self.assertEqual(empresa["origem_localizacao"], "nao_informada")
+        self.assertEqual(empresa["precisao_localizacao"], "desconhecida")
+
 
 if __name__ == "__main__":
     unittest.main()
