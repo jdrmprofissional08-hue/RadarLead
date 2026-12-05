@@ -169,6 +169,46 @@ class TestKNN(unittest.TestCase):
                 self.historico[0]
             ])
 
+    def test_calculo_distancia_ponderada_explicita(self):
+        cand = RecomendadorKNN._preparar_empresa(empresa("44444444000144"))
+        igual = RecomendadorKNN._preparar_empresa(empresa("11111111000111"))
+        porte_diff = RecomendadorKNN._preparar_empresa(empresa("22222222000122", porte=5))
+        tudo_diff = RecomendadorKNN._preparar_empresa(
+            empresa("33333333000133", cnae="4520001", porte=5, municipio="3550308")
+        )
+        proporcoes = (0.5, 0.25, 0.25)
+
+        self.assertEqual(RecomendadorKNN.calcular_distancia(cand, igual, proporcoes), 0.0)
+        self.assertEqual(RecomendadorKNN.calcular_distancia(cand, porte_diff, proporcoes), 0.25)
+        self.assertEqual(RecomendadorKNN.calcular_distancia(cand, tudo_diff, proporcoes), 1.0)
+
+    def test_desempate_deterministico_independente_da_ordem_do_historico(self):
+        hist_a = [
+            empresa("99999999000199", converteu=True),
+            empresa("11111111000111", converteu=False),
+        ]
+        hist_b = list(reversed(hist_a))
+
+        res_a = RecomendadorKNN(hist_a, k=1).recomendar(
+            [empresa("44444444000144")], self.perfil
+        )
+        res_b = RecomendadorKNN(hist_b, k=1).recomendar(
+            [empresa("44444444000144")], self.perfil
+        )
+
+        # Ambos têm distância 0.0; o desempate determinístico escolhe o menor CNPJ ("11111111000111", converteu=False)
+        self.assertEqual(res_a[0]["pontuacao"], 0)
+        self.assertEqual(res_a, res_b)
+
+    def test_aceita_peso_segmento_e_pesos_decimais(self):
+        perfil_dec = {
+            "peso_segmento": 33.33,
+            "peso_porte": 33.33,
+            "peso_localizacao": 33.34,
+        }
+        res = self.knn.recomendar([empresa("44444444000144")], perfil_dec)
+        self.assertEqual(res[0]["pontuacao"], 100)
+
 
 if __name__ == "__main__":
     unittest.main()

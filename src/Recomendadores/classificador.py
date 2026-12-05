@@ -15,7 +15,11 @@ class ClassificadorPorConteudo(Recomendador):
         pontuacao = 0
         justificativas = []
 
-        if empresa["cnae_principal"] in perfil["cnaes_desejados"]:
+        cnaes_desejados = set(perfil["cnaes_desejados"])
+        cnaes_empresa = {empresa["cnae_principal"]} | set(
+            empresa.get("cnaes_secundarios") or []
+        )
+        if cnaes_empresa & cnaes_desejados:
             pontuacao += self.peso_cnae
             justificativas.append(
                 f"CNAE compatível: +{self.peso_cnae} pontos"

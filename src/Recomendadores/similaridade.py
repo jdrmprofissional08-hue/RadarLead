@@ -1,41 +1,54 @@
+"""Recomendador baseado em k-vizinhos mais próximos (KNN) em Python puro."""
 
+from __future__ import annotations
 
 import math
 
-import numpy as np
-from sklearn.neighbors import NearestNeighbors
-from sklearn.preprocessing import OrdinalEncoder
-
+from src.dominio.pesos import PesosClassificacao
+from src.excecoes import PerfilInvalidoError
 from src.Recomendadores.base import Recomendador
 
 
 class RecomendadorKNN(Recomendador):
-    """KNN supervisionado: aprende com histórico de conversões."""
+    """KNN supervisionado em Python puro: aprende com histórico de conversões.
 
-    def __init__(self, historico=None, k=3):
+    Distância categórica ponderada (Hamming ponderada) entre uma empresa
+    candidata ``a`` e uma empresa histórica ``b`` sobre os atributos
+    ``(cnae_principal, porte, municipio_ibge)``:
+
+        d(a, b) = w_cnae * I(a.cnae != b.cnae)
+                + w_porte * I(a.porte != b.porte)
+                + w_loc * I(a.ibge != b.ibge)
+
+    onde ``w_cnae + w_porte + w_loc = 1.0`` e ``I(cond)`` vale 1 se a condição
+    for verdadeira e 0 caso contrário. Desempates entre vizinhos com mesma
+    distância são resolvidos deterministicamente pelo CNPJ em ordem crescente.
+    """
+
+    def __init__(self, historico=None, k: int = 3):
         if type(k) is not int or k < 1:
             raise ValueError("k deve ser um inteiro positivo")
 
         self.k = k
-        self.historico = []
+        self.historico: list[dict] = []
 
         if historico is not None:
             self.treinar(historico)
 
     @staticmethod
-    def _codigo(valor, tamanho, nome):
+    def _codigo(valor, tamanho: int, nome: str) -> str:
         if isinstance(valor, bool) or not isinstance(valor, (int, str)):
             raise ValueError(f"{nome} inválido")
 
-        texto = str(valor)
+        texto = str(valor).strip()
 
-        if not texto.isdigit() or len(texto) > tamanho or not texto:
+        if not texto or not texto.isdigit() or len(texto) > tamanho:
             raise ValueError(f"{nome} inválido")
 
         return texto.zfill(tamanho)
 
     @classmethod
-    def _preparar_empresa(cls, empresa):
+    def _preparar_empresa(cls, empresa: dict) -> dict:
         if not isinstance(empresa, dict):
             raise ValueError("Empresa deve ser um dicionário")
 
@@ -57,59 +70,49 @@ class RecomendadorKNN(Recomendador):
         }
 
     @staticmethod
-    def _pesos(perfil):
+    def _pesos(perfil: dict) -> tuple[float, float, float]:
         if not isinstance(perfil, dict):
             raise ValueError("Perfil deve ser um dicionário")
 
-        nomes = (
-            "peso_cnae",
-            "peso_porte",
-            "peso_localizacao"
-        )
+        segmento = perfil.get("peso_cnae", perfil.get("peso_segmento", 50))
+        porte = perfil.get("peso_porte", 25)
+        localizacao = perfil.get("peso_localizacao", 25)
 
-        padrao = (50, 25, 25)
-
-        valores = [
-            perfil.get(nome, default)
-            for nome, default in zip(nomes, padrao)
-        ]
-
-        # Aceita pesos decimais e mantém a mesma
-        # validação utilizada no domínio Perfil.
-        for valor in valores:
-            if (
-                isinstance(valor, bool)
-                or not isinstance(valor, (int, float))
-                or not math.isfinite(valor)
-                or not 0 <= valor <= 100
-                or round(valor, 2) != valor
-            ):
-                raise ValueError(
-                    "Pesos devem ser números entre 0 e 100 "
-                    "com até duas casas decimais"
-                )
-
-        if not math.isclose(
-            sum(valores),
-            100,
-            rel_tol=0,
-            abs_tol=1e-9
-        ):
-            raise ValueError(
-                "A soma dos pesos deve ser 100"
+        try:
+            pesos_obj = PesosClassificacao(
+                segmento=segmento,
+                porte=porte,
+                localizacao=localizacao,
             )
+        except PerfilInvalidoError as erro:
+            raise ValueError(str(erro)) from erro
 
-        return np.asarray(valores, dtype=float) / 100.0
+        return pesos_obj.como_proporcoes()
 
     @staticmethod
-    def _atributos(empresa):
-        return [
+    def _atributos(empresa: dict) -> tuple[str, str, str]:
+        return (
             empresa["cnae_principal"],
             empresa["porte"],
-            empresa["municipio_ibge"]
-        ]
+            empresa["municipio_ibge"],
+        )
 
-    def treinar(self, historico):
+    @classmethod
+    def calcular_distancia(
+        cls,
+        candidata: dict,
+        historica: dict,
+        proporcoes: tuple[float, float, float],
+    ) -> float:
+        """Calcula a distância categórica ponderada no intervalo [0.0, 1.0]."""
+        atributos_a = cls._atributos(candidata)
+        atributos_b = cls._atributos(historica)
+        distancia = sum(
+            peso for peso, a, b in zip(proporcoes, atributos_a, atributos_b) if a != b
+        )
+        return round(float(distancia), 9)
+
+    def treinar(self, historico: list) -> None:
         if not isinstance(historico, list):
             raise ValueError("Histórico deve ser uma lista")
 
@@ -120,15 +123,12 @@ class RecomendadorKNN(Recomendador):
             empresa = self._preparar_empresa(item)
 
             if type(item.get("converteu")) is not bool:
-                raise ValueError(
-                    "Histórico exige 'converteu' booleano"
-                )
+                raise ValueError("Histórico exige 'converteu' booleano")
 
             if empresa["cnpj"] in vistos:
                 raise ValueError("CNPJ repetido no histórico")
 
             vistos.add(empresa["cnpj"])
-
             empresa["converteu"] = item["converteu"]
             novos.append(empresa)
 
@@ -138,86 +138,65 @@ class RecomendadorKNN(Recomendador):
         if not isinstance(empresas, list):
             raise ValueError("Empresas deve ser uma lista")
 
-        pesos = self._pesos(perfil)
+        proporcoes = self._pesos(perfil)
 
         if not empresas:
             return []
 
         if not self.historico:
-            raise ValueError(
-                "KNN exige histórico rotulado de conversões"
-            )
-
-        def distancia(a, b):
-            return float(np.dot(pesos, a != b))
+            raise ValueError("KNN exige histórico rotulado de conversões")
 
         resultados = []
 
         for item in empresas:
             candidata = self._preparar_empresa(item)
 
-            # Exclui a própria empresa do histórico.
+            # Exclui a própria empresa do histórico para evitar viés de auto-match.
             treino = [
-                h for h in self.historico
-                if h["cnpj"] != candidata["cnpj"]
+                h for h in self.historico if h["cnpj"] != candidata["cnpj"]
             ]
 
             if not treino:
                 raise ValueError(
-                    "Sem vizinhos históricos independentes "
-                    "para esta empresa"
+                    "Sem vizinhos históricos independentes para esta empresa"
                 )
 
-            encoder = OrdinalEncoder(
-                handle_unknown="use_encoded_value",
-                unknown_value=-1
-            )
-
-            X_treino = encoder.fit_transform([
-                self._atributos(h) for h in treino
-            ])
-
-            X_candidata = encoder.transform([
-                self._atributos(candidata)
-            ])
-
-            quantidade = min(self.k, len(treino))
-
-            modelo = NearestNeighbors(
-                n_neighbors=quantidade,
-                algorithm="brute",
-                metric=distancia
-            )
-
-            modelo.fit(X_treino)
-
-            distancias, indices = modelo.kneighbors(X_candidata)
-
-            positivos = sum(
-                treino[int(i)]["converteu"]
-                for i in indices[0]
-            )
-
-            resultados.append({
-                "cnpj": candidata["cnpj"],
-                "razao_social": candidata["razao_social"],
-                "pontuacao": round(
-                    100 * positivos / quantidade, 2
-                ),
-                "justificativas": [
+            distancias_ordenadas = sorted(
+                (
                     (
-                        f"KNN: {positivos} de "
-                        f"{quantidade} vizinhos converteram"
-                    ),
-                    (
-                        "Distância categórica mínima: "
-                        f"{float(distancias[0][0]):.2f}"
+                        self.calcular_distancia(candidata, h, proporcoes),
+                        h["cnpj"],
+                        h,
                     )
-                ],
-            })
+                    for h in treino
+                ),
+                key=lambda par: (par[0], par[1]),
+            )
 
-        return sorted(
-            resultados,
-            key=lambda r: r["pontuacao"],
-            reverse=True
-        )
+            quantidade = min(self.k, len(distancias_ordenadas))
+            vizinhos = distancias_ordenadas[:quantidade]
+            distancia_minima = vizinhos[0][0]
+            positivos = sum(1 for _, _, vizinho in vizinhos if vizinho["converteu"])
+            pontuacao = round(100.0 * positivos / quantidade, 2)
+            if pontuacao.is_integer():
+                pontuacao = int(pontuacao)
+
+            resultados.append(
+                (
+                    -pontuacao,
+                    distancia_minima,
+                    candidata["cnpj"],
+                    {
+                        "cnpj": candidata["cnpj"],
+                        "razao_social": candidata["razao_social"],
+                        "pontuacao": pontuacao,
+                        "justificativas": [
+                            f"KNN: {positivos} de {quantidade} vizinhos converteram",
+                            f"Distância categórica mínima: {distancia_minima:.2f}",
+                        ],
+                    },
+                )
+            )
+
+        resultados.sort(key=lambda item: (item[0], item[1], item[2]))
+        return [item[3] for item in resultados]
