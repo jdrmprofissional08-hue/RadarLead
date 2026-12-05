@@ -34,12 +34,12 @@ Empresas B2B frequentemente perdem tempo prospectando contatos frios sem aderên
 
 ## 2. Integrantes e Contribuições
 
-| Integrante | Área | Responsabilidades |
-|---|---|---|
-| **José Daniel Rodrigues de Melo** | Machine Learning | `ClassificadorPorConteudo`, `RecomendadorKNN` (Python puro), `RecomendadorHibrido`, `FiltroElegibilidade`, `RecomendadorComFiltro` |
-| **Mateus Mendes da Paz** | Backend e Banco | Domínio POO, encapsulamento, repositórios (`Memoria`, `Json`, `MySQL`, `Postgres`), gerenciadores de contexto, serviços e API Flask |
-| **Mouhamed Jamal Jomaa** | Integrações | `ClienteBrasilAPI` (HTTP + `ThreadPoolExecutor`/`Lock`), `Normalizador`, `ServicoConsultaEmpresa`, `ServicoImportacaoEmpresas` |
-| **Eduardo Pereira Silva** | Frontend | Interface React + Vite, cadastros, pesquisa de CNAE/município, pesos, origem geográfica, resultados e histórico |
+| Integrante | Matrícula | Área | Responsabilidades |
+|---|---|---|---|
+| **José Daniel Rodrigues de Melo** | 202600420 | Machine Learning | `ClassificadorPorConteudo`, `RecomendadorKNN` (Python puro), `RecomendadorHibrido`, `FiltroElegibilidade`, `RecomendadorComFiltro` |
+| **Mateus Mendes da Paz** | 202600424 | Backend e Banco | Domínio POO, encapsulamento, repositórios (`Memoria`, `Json`, `MySQL`, `Postgres`), gerenciadores de contexto, serviços e API Flask |
+| **Mouhamed Jamal Jomaa** | 202600430 | Integrações | `ClienteBrasilAPI` (HTTP + `ThreadPoolExecutor`/`Lock`), `Normalizador`, `ServicoConsultaEmpresa`, `ServicoImportacaoEmpresas` |
+| **Eduardo Pereira Silva** | 202601009 | Frontend | Interface React + Vite, cadastros, pesquisa de CNAE/município, pesos, origem geográfica, resultados e histórico |
 
 ---
 

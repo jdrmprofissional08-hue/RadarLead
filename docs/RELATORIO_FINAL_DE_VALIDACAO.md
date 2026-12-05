@@ -21,12 +21,24 @@ Todas as fases de auditoria, correção estrutural de POO, reimplementação do 
 - [x] Build de produção (`Vite`): **OK**.
 - [x] Execução ponta a ponta da API `--demo` validada via HTTP real.
 - [x] Diagramas UML inicial (reconstrução) e finais em `docs/uml/`.
-- [x] Relatório Final de POO em `docs/relatorios/Relatorio_Final_POO_RadarLead.pdf`.
-- [x] Pesquisa dos Cinco Padrões de Projeto em `docs/padroes/Pesquisa_Padroes_Projeto_RadarLead.pdf`.
+- [x] Relatório Final de POO (formato ABNT, 7 páginas) em `docs/relatorios/Relatorio_Final_POO_RadarLead.pdf`.
+- [x] Pesquisa dos Cinco Padrões de Projeto (10 páginas) em `docs/padroes/Pesquisa_Padroes_Projeto_RadarLead.pdf`.
 - [x] Roteiro de apresentação em `docs/apresentacao/roteiro_apresentacao.md`.
 - [x] Nenhuma credencial ou senha exposta no repositório.
 
-## 3. Pendências e Limitações Externas
+## 3. Como Executar
+
+```powershell
+# Backend (modo demonstração)
+python -m src.api --demo
+
+# Frontend (outro terminal)
+cd frontend
+npm ci
+npm run dev
+```
+
+## 4. Pendências e Limitações Externas
 
 - **Bancos de teste MySQL e PostgreSQL:** embora os serviços locais `MySQL84` e `postgresql-x64-17` estejam ativos na máquina, as variáveis `RADARLEAD_TEST_MYSQL_URL` e `RADARLEAD_TEST_DSN` (com credenciais de acesso) não estavam configuradas no ambiente; por segurança, nenhum banco existente foi alterado e os 205 testes dependentes de servidor real permaneceram pulados (`skipped`).
 - **Dados reais importados (aprox. 4.827 empresas / 5.000 estabelecimentos):** não foram acessados diretamente por ausência de conexão configurada ao servidor compartilhado; as limitações de geolocalização de CEPs sem coordenadas foram tratadas no domínio (`LocalizacaoGeografica`) e na camada de integração (`ServicoConsultaEmpresa`).

@@ -39,8 +39,11 @@ class Prospeccao(EntidadePersistida):
                 raise ValueError("Total de empresas avaliadas não pode ser negativo")
             if self.id is not None:
                 self.id = validacao.validar_inteiro(self.id, "Id da prospecção")
-            if not isinstance(self.leads, list):
-                raise ValueError("Os leads devem ser uma lista")
+            if not isinstance(self.leads, list) or not all(
+                isinstance(item, Lead) for item in self.leads
+            ):
+                raise ValueError("Os leads devem ser uma lista de objetos Lead")
+            object.__setattr__(self, "leads", list(self.leads))
             self.status = StatusProspeccao(self.status)
         except (ValueError, TypeError) as erro:
             raise DadosInvalidosError(str(erro)) from erro
