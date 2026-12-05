@@ -1,0 +1,101 @@
+%% RECONSTRUÇÃO DA MODELAGEM INICIAL DO RADARLEAD
+%% Nota: este arquivo é uma reconstrução baseada no histórico inicial do repositório
+%% antes da integração final (6 classes concretas de domínio, classificador por conteúdo
+%% básico, cliente BrasilAPI e repositório abstrato), não um artefato histórico original.
+
+classDiagram
+    class EntidadeDominio {
+        <<abstract>>
+        +to_dict()* dict
+        +identidade()* Any
+        +resumo()* str
+        +__str__() str
+    }
+
+    class EntidadePersistida {
+        <<abstract>>
+        +id: Optional~int~
+        +identidade() Optional~int~
+        +foi_salva() bool
+    }
+
+    class Empresa {
+        +cnpj: str
+        +razao_social: str
+        +cnae_principal: str
+        +porte: int
+        +municipio_ibge: str
+        +latitude: Optional~float~
+        +longitude: Optional~float~
+        +situacao_cadastral: Optional~int~
+    }
+
+    class EmpresaUsuaria {
+        +id: Optional~int~
+        +nome: str
+        +cnpj: str
+        +email: str
+    }
+
+    class Produto {
+        +id: Optional~int~
+        +nome: str
+        +descricao: Optional~str~
+        +empresa_usuaria_id: Optional~int~
+    }
+
+    class Perfil {
+        +id: Optional~int~
+        +nome: str
+        +cnaes_desejados: list~str~
+        +porte_desejado: int
+        +municipio_alvo_ibge: str
+        +peso_segmento: float
+        +peso_porte: float
+        +peso_localizacao: float
+    }
+
+    class Lead {
+        +cnpj: str
+        +razao_social: str
+        +pontuacao: float
+        +justificativas: list~str~
+        +status: StatusLead
+    }
+
+    class Prospeccao {
+        +id: Optional~int~
+        +perfil_id: int
+        +leads: list~Lead~
+        +criada_em: datetime
+    }
+
+    class Recomendador {
+        <<abstract>>
+        +recomendar(empresas, perfil)* list
+    }
+
+    class ClassificadorPorConteudo {
+        +peso_cnae: float
+        +peso_porte: float
+        +peso_localizacao: float
+        +recomendar(empresas, perfil) list
+    }
+
+    class Repositorio {
+        <<abstract>>
+        +salvar_perfil(perfil)* Perfil
+        +buscar_perfil(id)* Perfil
+        +listar_empresas()* list~Empresa~
+        +salvar_prospeccao(prospeccao)* Prospeccao
+    }
+
+    EntidadeDominio <|-- EntidadePersistida
+    EntidadeDominio <|-- Empresa
+    EntidadeDominio <|-- Lead
+    EntidadePersistida <|-- EmpresaUsuaria
+    EntidadePersistida <|-- Produto
+    EntidadePersistida <|-- Perfil
+    EntidadePersistida <|-- Prospeccao
+    Prospeccao "1" *-- "*" Lead
+    Recomendador <|-- ClassificadorPorConteudo

@@ -1,0 +1,81 @@
+%% UML FINAL — INTEGRAÇÕES (PADRÃO ADAPTER) E PERSISTÊNCIA (REPOSITORY)
+
+classDiagram
+    class ClienteBrasilAPI {
+        +BASE_URL: str
+        +timeout: int
+        +consultar_cnpj(cnpj: str) dict
+        +consultar_cep(cep: str) dict
+        +consultar_cnpjs(cnpjs: list, max_workers: int) list~dict~
+    }
+
+    class Normalizador {
+        +normalizar_cnpj(dados: dict) dict
+        +normalizar_dados_cadastrais(dados: dict) dict
+        +normalizar_cnaes_secundarios(cnaes) list~str~
+        +normalizar_cep(dados: dict) dict
+    }
+
+    class ServicoConsultaEmpresa {
+        +cliente: ClienteBrasilAPI
+        +normalizador: Normalizador
+        +provedor_centroide: Optional~Callable~
+        +consultar_dados(cnpj: str) dict
+        +consultar_empresa(cnpj: str, classe_empresa) Empresa
+    }
+
+    class ServicoImportacaoEmpresas {
+        +consulta: ServicoConsultaEmpresa
+        +repositorio: Repositorio
+        +importar_cnpjs(cnpjs: list, classe_empresa) dict
+    }
+
+    class Repositorio {
+        <<abstract>>
+        +salvar_perfil(perfil: Perfil)* Perfil
+        +buscar_perfil(id: int)* Perfil
+        +listar_perfis()* list~Perfil~
+        +salvar_empresa(empresa: Empresa)* Empresa
+        +buscar_empresa(cnpj: str)* Empresa
+        +listar_empresas()* list~Empresa~
+        +salvar_prospeccao(prospeccao: Prospeccao)* Prospeccao
+        +buscar_prospeccao(id: int)* Prospeccao
+        +listar_prospeccoes(perfil_id)* list~Prospeccao~
+    }
+
+    class RepositorioMemoria
+    class RepositorioJson {
+        +arquivo: Path
+    }
+    class RepositorioMySQL {
+        +gerenciador: GerenciadorConexaoMySQL
+    }
+    class RepositorioPostgres {
+        +gerenciador: GerenciadorConexao
+    }
+
+    class GerenciadorConexaoMySQL {
+        +__enter__() GerenciadorConexaoMySQL
+        +__exit__(exc_type, exc_val, exc_tb) void
+        +commit() void
+        +rollback() void
+    }
+
+    class GerenciadorConexao {
+        +__enter__() GerenciadorConexao
+        +__exit__(exc_type, exc_val, exc_tb) void
+        +commit() void
+        +rollback() void
+    }
+
+    ServicoConsultaEmpresa --> ClienteBrasilAPI : consulta HTTP
+    ServicoConsultaEmpresa --> Normalizador : adapta payload
+    ServicoImportacaoEmpresas --> ServicoConsultaEmpresa
+    ServicoImportacaoEmpresas --> Repositorio
+
+    Repositorio <|-- RepositorioMemoria
+    RepositorioMemoria <|-- RepositorioJson
+    Repositorio <|-- RepositorioMySQL
+    Repositorio <|-- RepositorioPostgres
+    RepositorioMySQL --> GerenciadorConexaoMySQL : context manager
+    RepositorioPostgres --> GerenciadorConexao : context manager

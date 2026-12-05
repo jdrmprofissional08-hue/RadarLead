@@ -1,0 +1,154 @@
+%% UML FINAL — CAMADA DE DOMÍNIO DO RADARLEAD
+%% Reflete exatamente a implementação final em src/dominio/
+
+classDiagram
+    class EntidadeDominio {
+        <<abstract>>
+        +__post_init__() void
+        +to_dict()* dict
+        +identidade()* Any
+        +resumo()* str
+        +__str__() str
+    }
+
+    class EntidadePersistida {
+        <<abstract>>
+        +id: Optional~int~
+        +identidade() Optional~int~
+        +foi_salva() bool
+    }
+
+    class LocalizacaoGeografica {
+        +latitude: float
+        +longitude: float
+        +origem: str
+        +precisao: str
+        +eh_aproximada() bool
+        +distancia_km_ate(outra: LocalizacaoGeografica) float
+        +to_dict() dict
+        +from_dict(dados: dict)$ LocalizacaoGeografica
+    }
+
+    class PesosClassificacao {
+        +segmento: float
+        +porte: float
+        +localizacao: float
+        +como_proporcoes() tuple~float,float,float~
+        +to_dict() dict
+        +from_dict(dados: dict)$ PesosClassificacao
+    }
+
+    class Empresa {
+        +cnpj: str
+        +razao_social: str
+        +cnae_principal: str
+        +porte: int
+        +municipio_ibge: str
+        +cnaes_secundarios: list~str~
+        +cep: Optional~str~
+        +latitude: Optional~float~
+        +longitude: Optional~float~
+        +situacao_cadastral: Optional~int~
+        +origem_localizacao: Optional~str~
+        +precisao_localizacao: Optional~str~
+        +ativa() bool
+        +localizacao() Optional~LocalizacaoGeografica~
+        +to_dict() dict
+        +from_dict(dados: dict)$ Empresa
+    }
+
+    class EmpresaUsuaria {
+        +id: Optional~int~
+        +nome: str
+        +cnpj: str
+        +email: str
+        +to_dict() dict
+        +from_dict(dados: dict)$ EmpresaUsuaria
+    }
+
+    class Produto {
+        +id: Optional~int~
+        +nome: str
+        +descricao: Optional~str~
+        +empresa_usuaria_id: Optional~int~
+        +to_dict() dict
+        +from_dict(dados: dict)$ Produto
+    }
+
+    class Perfil {
+        +id: Optional~int~
+        +nome: str
+        +cnaes_desejados: list~str~
+        +porte_desejado: int
+        +municipio_alvo_ibge: str
+        +peso_segmento: float
+        +peso_porte: float
+        +peso_localizacao: float
+        +capital_minimo: float
+        +empresa_usuaria_id: Optional~int~
+        +produto_id: Optional~int~
+        +pesos() PesosClassificacao
+        +peso_cnae() float
+        +atualizar_pesos(seg, por, loc) void
+        +to_dict() dict
+        +from_dict(dados: dict)$ Perfil
+    }
+
+    class StatusLead {
+        <<enumeration>>
+        NOVO
+        CONTATADO
+        CONVERTIDO
+        DESCARTADO
+    }
+
+    class Lead {
+        +cnpj: str
+        +razao_social: str
+        +pontuacao: float
+        +justificativas: list~str~
+        +status: StatusLead
+        +distancia_km: Optional~float~
+        +__lt__(outro: object) bool
+        +de_recomendacao(item: dict)$ Lead
+        +to_dict() dict
+        +from_dict(dados: dict)$ Lead
+    }
+
+    class StatusProspeccao {
+        <<enumeration>>
+        EM_ANDAMENTO
+        CONCLUIDA
+        ERRO
+    }
+
+    class Prospeccao {
+        +id: Optional~int~
+        +perfil_id: int
+        +leads: list~Lead~
+        +total_empresas_avaliadas: int
+        +criada_em: datetime
+        +status: StatusProspeccao
+        +to_dict() dict
+        +from_dict(dados: dict)$ Prospeccao
+    }
+
+    EntidadeDominio <|-- EntidadePersistida
+    EntidadeDominio <|-- Empresa
+    EntidadeDominio <|-- Lead
+    EntidadeDominio <|-- LocalizacaoGeografica
+    EntidadeDominio <|-- PesosClassificacao
+    EntidadePersistida <|-- EmpresaUsuaria
+    EntidadePersistida <|-- Produto
+    EntidadePersistida <|-- Perfil
+    EntidadePersistida <|-- Prospeccao
+
+    EmpresaUsuaria "1" -- "0..*" Produto : oferece
+    EmpresaUsuaria "1" -- "0..*" Perfil : possui
+    Produto "0..1" -- "0..*" Perfil : segmenta
+    Perfil "1" -- "0..*" Prospeccao : gera
+    Prospeccao "1" *-- "0..*" Lead : compõe
+    Lead --> StatusLead
+    Prospeccao --> StatusProspeccao
+    Perfil ..> PesosClassificacao : valida via
+    Empresa ..> LocalizacaoGeografica : constrói

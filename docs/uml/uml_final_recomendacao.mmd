@@ -1,0 +1,83 @@
+%% UML FINAL — RECOMENDAÇÃO E MACHINE LEARNING (PADRÃO STRATEGY)
+%% Reflete exatamente src/Recomendadores/ e src/api/recomendador_projeto.py
+
+classDiagram
+    class Recomendador {
+        <<abstract>>
+        +recomendar(empresas: list, perfil: dict)* list
+    }
+
+    class ClassificadorPorConteudo {
+        +peso_cnae: float
+        +peso_porte: float
+        +peso_localizacao: float
+        +classificar(empresa: dict, perfil: dict) dict
+        +recomendar(empresas: list, perfil: dict) list
+    }
+
+    class RecomendadorKNN {
+        +k: int
+        +historico: list~dict~
+        +calcular_distancia(candidata, historica, proporcoes)$ float
+        +treinar(historico: list) void
+        +recomendar(empresas: list, perfil: dict) list
+    }
+
+    class RecomendadorHibrido {
+        +peso_conteudo: float
+        +knn: RecomendadorKNN
+        +treinar(historico: list) void
+        +recomendar(empresas: list, perfil: dict) list
+    }
+
+    class FiltroElegibilidade {
+        +cnaes_diretos: set~str~
+        +cnaes_relacionados: set~str~
+        +raio_max_km: float
+        +validar_coordenadas(lat, lon)$ Optional~tuple~
+        +calcular_distancia(lat1, lon1, lat2, lon2)$ float
+        +verificar_atividade(dados_cnpj: dict) tuple
+        +avaliar(dados_cnpj, dados_cep, fornecedor) dict
+    }
+
+    class RecomendadorComFiltro {
+        +recomendador: Recomendador
+        +filtro: FiltroElegibilidade
+        +fornecedor: dict
+        +eliminadas: list
+        +aprovadas: list
+        +total_avaliadas: int
+        +recomendar(empresas: list, perfil: dict) list
+    }
+
+    class Fornecedor {
+        +latitude: float
+        +longitude: float
+        +raio_km: float
+        +do_ambiente(ambiente)$ Fornecedor
+    }
+
+    class RecomendadorDoProjeto {
+        -_fornecedor: Fornecedor
+        +fornecedor() Fornecedor
+        +com_origem(lat, lon, raio_km) RecomendadorDoProjeto
+        +recomendar(empresas: list, perfil: dict) list
+    }
+
+    class ServicoProspeccao {
+        -_repositorio: Repositorio
+        -_recomendador: Recomendador
+        +executar(perfil_id: int) Prospeccao
+    }
+
+    Recomendador <|-- ClassificadorPorConteudo
+    Recomendador <|-- RecomendadorKNN
+    Recomendador <|-- RecomendadorHibrido
+    Recomendador <|-- RecomendadorComFiltro
+    RecomendadorHibrido *-- RecomendadorKNN : delega KNN
+    RecomendadorHibrido ..> ClassificadorPorConteudo : usa conteúdo
+    RecomendadorComFiltro o-- Recomendador : decora/filtra
+    RecomendadorComFiltro *-- FiltroElegibilidade : aplica regras
+    RecomendadorDoProjeto *-- Fornecedor
+    RecomendadorDoProjeto ..> RecomendadorComFiltro : instancia
+    ServicoProspeccao o-- Recomendador : Strategy
