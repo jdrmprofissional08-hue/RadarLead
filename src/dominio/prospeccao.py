@@ -28,6 +28,43 @@ class Prospeccao(EntidadePersistida):
     status: StatusProspeccao = StatusProspeccao.CONCLUIDA
     id: Optional[int] = None
 
+    def __post_init__(self):
+        super().__post_init__()
+        try:
+            self.perfil_id = validacao.validar_inteiro(self.perfil_id, "Id do perfil")
+            self.total_empresas_avaliadas = validacao.validar_inteiro(
+                self.total_empresas_avaliadas, "Total de empresas avaliadas"
+            )
+            if self.total_empresas_avaliadas < 0:
+                raise ValueError("Total de empresas avaliadas não pode ser negativo")
+            if self.id is not None:
+                self.id = validacao.validar_inteiro(self.id, "Id da prospecção")
+            if not isinstance(self.leads, list):
+                raise ValueError("Os leads devem ser uma lista")
+            self.status = StatusProspeccao(self.status)
+        except (ValueError, TypeError) as erro:
+            raise DadosInvalidosError(str(erro)) from erro
+        object.__setattr__(self, "_validado", True)
+
+    def __setattr__(self, nome: str, valor) -> None:
+        if not getattr(self, "_validado", False) or nome == "_validado":
+            super().__setattr__(nome, valor)
+            return
+        try:
+            if nome == "perfil_id":
+                valor = validacao.validar_inteiro(valor, "Id do perfil")
+            elif nome == "total_empresas_avaliadas":
+                valor = validacao.validar_inteiro(valor, "Total de empresas avaliadas")
+                if valor < 0:
+                    raise ValueError("Total de empresas avaliadas não pode ser negativo")
+            elif nome == "id" and valor is not None:
+                valor = validacao.validar_inteiro(valor, "Id da prospecção")
+            elif nome == "status":
+                valor = StatusProspeccao(valor)
+        except (ValueError, TypeError) as erro:
+            raise DadosInvalidosError(str(erro)) from erro
+        super().__setattr__(nome, valor)
+
     def resumo(self) -> str:
         return f"perfil {self.perfil_id}, {len(self.leads)} lead(s)"
 

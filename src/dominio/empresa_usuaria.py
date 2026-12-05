@@ -31,6 +31,28 @@ class EmpresaUsuaria(EntidadePersistida):
                 self.id = validacao.validar_inteiro(self.id, "Id da empresa")
         except ValueError as erro:
             raise EmpresaUsuariaInvalidaError(str(erro)) from erro
+        object.__setattr__(self, "_validado", True)
+
+    def __setattr__(self, nome: str, valor) -> None:
+        if not getattr(self, "_validado", False) or nome == "_validado":
+            super().__setattr__(nome, valor)
+            return
+        try:
+            if nome == "nome":
+                valor = validacao.validar_texto(valor, "Nome da empresa")
+            elif nome == "cnpj":
+                valor = validacao.normalizar_cnpj(valor)
+                if not validacao.cnpj_tem_digitos_validos(valor):
+                    raise ValueError(
+                        f"CNPJ com dígitos verificadores inválidos: {valor}"
+                    )
+            elif nome == "email":
+                valor = validacao.validar_email(valor)
+            elif nome == "id" and valor is not None:
+                valor = validacao.validar_inteiro(valor, "Id da empresa")
+        except ValueError as erro:
+            raise EmpresaUsuariaInvalidaError(str(erro)) from erro
+        super().__setattr__(nome, valor)
 
     def resumo(self) -> str:
         return f"{self.nome} ({self.cnpj})"
@@ -82,6 +104,26 @@ class Produto(EntidadePersistida):
                     setattr(self, campo, validacao.validar_inteiro(valor, rotulo))
         except ValueError as erro:
             raise ProdutoInvalidoError(str(erro)) from erro
+        object.__setattr__(self, "_validado", True)
+
+    def __setattr__(self, nome: str, valor) -> None:
+        if not getattr(self, "_validado", False) or nome == "_validado":
+            super().__setattr__(nome, valor)
+            return
+        try:
+            if nome == "nome":
+                valor = validacao.validar_texto(valor, "Nome do produto")
+            elif nome == "descricao" and valor is not None:
+                if not isinstance(valor, str):
+                    raise ValueError(
+                        f"Descrição deve ser um texto, recebido: {valor!r}"
+                    )
+                valor = valor.strip() or None
+            elif nome in ("empresa_usuaria_id", "id") and valor is not None:
+                valor = validacao.validar_inteiro(valor, nome)
+        except ValueError as erro:
+            raise ProdutoInvalidoError(str(erro)) from erro
+        super().__setattr__(nome, valor)
 
     def resumo(self) -> str:
         return self.nome

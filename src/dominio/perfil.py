@@ -8,16 +8,12 @@ from typing import Optional
 
 from src.dominio import validacao
 from src.dominio.entidade import EntidadePersistida
+from src.dominio.pesos import PesosClassificacao, _inteiro_se_redondo
 from src.excecoes import PerfilInvalidoError
 
 
 # códigos de porte da Receita Federal usados pelo esquema e pelo recomendador
 PORTES_VALIDOS = (0, 1, 3, 5)
-
-
-def _inteiro_se_redondo(valor):
-    """50.0 -> 50; 33.33 continua 33.33."""
-    return int(valor) if float(valor).is_integer() else valor
 
 
 @dataclass
@@ -37,75 +33,129 @@ class Perfil(EntidadePersistida):
     def __post_init__(self):
         super().__post_init__()
         try:
-            self.nome = validacao.validar_texto(self.nome, "Nome do perfil")
-
-            if not isinstance(self.cnaes_desejados, (list, tuple)) or not self.cnaes_desejados:
-                raise ValueError("Informe ao menos um CNAE desejado")
-
-            # remove duplicados mantendo a ordem
-            self.cnaes_desejados = list(dict.fromkeys(
-                validacao.normalizar_cnae(c) for c in self.cnaes_desejados
-            ))
-
-            self.porte_desejado = validacao.validar_inteiro(
-                self.porte_desejado, "Porte desejado"
-            )
-            if self.porte_desejado not in PORTES_VALIDOS:
-                raise ValueError(
-                    "Porte desejado deve ser 0 (não informado), 1 (microempresa), "
-                    f"3 (pequeno porte) ou 5 (demais); recebido: {self.porte_desejado}"
-                )
-            self.municipio_alvo_ibge = validacao.normalizar_ibge(
-                self.municipio_alvo_ibge
-            )
-            if self.produto_id is not None:
-                self.produto_id = validacao.validar_inteiro(
-                    self.produto_id, "Produto do perfil"
-                )
-            self._validar_pesos()
-            self._validar_capital_minimo()
-            # 50.0 vira 50: o recomendador exige pesos inteiros, e o banco
-            # devolve NUMERIC como decimal.
-            self.peso_segmento = _inteiro_se_redondo(self.peso_segmento)
-            self.peso_porte = _inteiro_se_redondo(self.peso_porte)
-            self.peso_localizacao = _inteiro_se_redondo(self.peso_localizacao)
-            if self.empresa_usuaria_id is not None:
-                self.empresa_usuaria_id = validacao.validar_inteiro(
-                    self.empresa_usuaria_id, "Id da empresa usuária"
-                )
+            self._aplicar_validacoes()
         except ValueError as erro:
             raise PerfilInvalidoError(str(erro)) from erro
+        object.__setattr__(self, "_validado", True)
+
+    def _aplicar_validacoes(self) -> None:
+        nome = validacao.validar_texto(self.nome, "Nome do perfil")
+
+        if not isinstance(self.cnaes_desejados, (list, tuple)) or not self.cnaes_desejados:
+            raise ValueError("Informe ao menos um CNAE desejado")
+
+        cnaes = list(dict.fromkeys(
+            validacao.normalizar_cnae(c) for c in self.cnaes_desejados
+        ))
+
+        porte = validacao.validar_inteiro(self.porte_desejado, "Porte desejado")
+        if porte not in PORTES_VALIDOS:
+            raise ValueError(
+                "Porte desejado deve ser 0 (não informado), 1 (microempresa), "
+                f"3 (pequeno porte) ou 5 (demais); recebido: {porte}"
+            )
+
+        municipio = validacao.normalizar_ibge(self.municipio_alvo_ibge)
+
+        produto_id = self.produto_id
+        if produto_id is not None:
+            produto_id = validacao.validar_inteiro(produto_id, "Produto do perfil")
+
+        pesos_obj = PesosClassificacao(
+            segmento=self.peso_segmento,
+            porte=self.peso_porte,
+            localizacao=self.peso_localizacao,
+        )
+        self._validar_capital_minimo(self.capital_minimo)
+
+        empresa_usuaria_id = self.empresa_usuaria_id
+        if empresa_usuaria_id is not None:
+            empresa_usuaria_id = validacao.validar_inteiro(
+                empresa_usuaria_id, "Id da empresa usuária"
+            )
+
+        object.__setattr__(self, "nome", nome)
+        object.__setattr__(self, "cnaes_desejados", cnaes)
+        object.__setattr__(self, "porte_desejado", porte)
+        object.__setattr__(self, "municipio_alvo_ibge", municipio)
+        object.__setattr__(self, "produto_id", produto_id)
+        object.__setattr__(self, "peso_segmento", pesos_obj.segmento)
+        object.__setattr__(self, "peso_porte", pesos_obj.porte)
+        object.__setattr__(self, "peso_localizacao", pesos_obj.localizacao)
+        object.__setattr__(self, "empresa_usuaria_id", empresa_usuaria_id)
+
+    def __setattr__(self, nome: str, valor) -> None:
+        if not getattr(self, "_validado", False):
+            super().__setattr__(nome, valor)
+            return
+
+        if nome == "_validado":
+            super().__setattr__(nome, valor)
+            return
+
+        try:
+            if nome == "nome":
+                valor = validacao.validar_texto(valor, "Nome do perfil")
+            elif nome == "cnaes_desejados":
+                if not isinstance(valor, (list, tuple)) or not valor:
+                    raise ValueError("Informe ao menos um CNAE desejado")
+                valor = list(dict.fromkeys(
+                    validacao.normalizar_cnae(c) for c in valor
+                ))
+            elif nome == "porte_desejado":
+                valor = validacao.validar_inteiro(valor, "Porte desejado")
+                if valor not in PORTES_VALIDOS:
+                    raise ValueError(
+                        "Porte desejado deve ser 0 (não informado), 1 (microempresa), "
+                        f"3 (pequeno porte) ou 5 (demais); recebido: {valor}"
+                    )
+            elif nome == "municipio_alvo_ibge":
+                valor = validacao.normalizar_ibge(valor)
+            elif nome in ("peso_segmento", "peso_porte", "peso_localizacao"):
+                seg = valor if nome == "peso_segmento" else self.peso_segmento
+                por = valor if nome == "peso_porte" else self.peso_porte
+                loc = valor if nome == "peso_localizacao" else self.peso_localizacao
+                PesosClassificacao(segmento=seg, porte=por, localizacao=loc)
+                valor = _inteiro_se_redondo(valor)
+            elif nome == "capital_minimo":
+                self._validar_capital_minimo(valor)
+            elif nome in ("id", "produto_id", "empresa_usuaria_id"):
+                if valor is not None:
+                    valor = validacao.validar_inteiro(valor, nome)
+        except ValueError as erro:
+            raise PerfilInvalidoError(str(erro)) from erro
+
+        super().__setattr__(nome, valor)
+
+    def atualizar_pesos(
+        self, peso_segmento: float, peso_porte: float, peso_localizacao: float
+    ) -> None:
+        """Atualiza os três pesos atomicamente garantindo soma = 100."""
+        pesos_obj = PesosClassificacao(
+            segmento=peso_segmento,
+            porte=peso_porte,
+            localizacao=peso_localizacao,
+        )
+        object.__setattr__(self, "peso_segmento", pesos_obj.segmento)
+        object.__setattr__(self, "peso_porte", pesos_obj.porte)
+        object.__setattr__(self, "peso_localizacao", pesos_obj.localizacao)
+
+    @property
+    def pesos(self) -> PesosClassificacao:
+        """Objeto de valor com os pesos validados do perfil."""
+        return PesosClassificacao(
+            segmento=self.peso_segmento,
+            porte=self.peso_porte,
+            localizacao=self.peso_localizacao,
+        )
 
     @property
     def peso_cnae(self) -> float:
         """Nome antigo de peso_segmento (o recomendador ainda usa este nome)."""
         return self.peso_segmento
 
-    def _validar_pesos(self):
-        pesos = {
-            "Peso do segmento": self.peso_segmento,
-            "Peso do porte": self.peso_porte,
-            "Peso da localização": self.peso_localizacao,
-        }
-
-        for nome, valor in pesos.items():
-            if isinstance(valor, bool) or not isinstance(valor, (int, float)):
-                raise ValueError(f"{nome} deve ser um número, recebido: {valor!r}")
-            if not math.isfinite(valor) or not 0 <= valor <= 100:
-                raise ValueError(f"{nome} deve estar entre 0 e 100, recebido: {valor!r}")
-            if round(valor, 2) != valor:
-                raise ValueError(
-                    f"{nome} aceita no máximo 2 casas decimais, recebido: {valor!r}"
-                )
-
-        # mesma regra do CHECK do banco (soma dos três pesos = 100)
-        if not math.isclose(sum(pesos.values()), 100, abs_tol=1e-9):
-            raise ValueError(
-                f"A soma dos pesos deve ser 100, recebido: {sum(pesos.values())!r}"
-            )
-
-    def _validar_capital_minimo(self):
-        valor = self.capital_minimo
+    @staticmethod
+    def _validar_capital_minimo(valor):
         if isinstance(valor, bool) or not isinstance(valor, (int, float)):
             raise ValueError(f"Capital mínimo deve ser um número, recebido: {valor!r}")
         if not math.isfinite(valor) or valor < 0:

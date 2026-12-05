@@ -587,5 +587,77 @@ class TestHierarquiaDeEntidades(unittest.TestCase):
         self.assertEqual(a, b)
 
 
+class TestEncapsulamentoEObjetosDeValor(unittest.TestCase):
+
+    def test_encapsulamento_impede_estado_invalido_apos_criacao(self):
+        perfil = perfil_valido()
+        with self.assertRaises(PerfilInvalidoError):
+            perfil.peso_segmento = -1
+        with self.assertRaises(PerfilInvalidoError):
+            perfil.porte_desejado = 99
+        with self.assertRaises(PerfilInvalidoError):
+            perfil.nome = "   "
+
+        perfil.atualizar_pesos(60, 20, 20)
+        self.assertEqual((perfil.peso_segmento, perfil.peso_porte, perfil.peso_localizacao), (60, 20, 20))
+
+        emp = empresa_valida()
+        with self.assertRaises(EmpresaInvalidaError):
+            emp.cnpj = "invalido"
+        with self.assertRaises(EmpresaInvalidaError):
+            emp.latitude = 120.0
+
+        usuaria = EmpresaUsuaria(nome="Minha", cnpj="11222333000181", email="a@b.co")
+        with self.assertRaises(EmpresaUsuariaInvalidaError):
+            usuaria.email = "sem-arroba"
+
+        produto = Produto(nome="Plano")
+        with self.assertRaises(ProdutoInvalidoError):
+            produto.nome = ""
+
+        lead = Lead(cnpj="11222333000181", razao_social="A", pontuacao=80)
+        with self.assertRaises(DadosInvalidosError):
+            lead.pontuacao = 150
+
+        prosp = Prospeccao(perfil_id=1)
+        with self.assertRaises(DadosInvalidosError):
+            prosp.total_empresas_avaliadas = -5
+
+    def test_localizacao_geografica_e_haversine(self):
+        from src.dominio.localizacao import LocalizacaoGeografica
+        from src.dominio.entidade import EntidadeDominio
+
+        goiania = LocalizacaoGeografica(-16.6799, -49.2550, origem="cep", precisao="exata")
+        catalao = LocalizacaoGeografica(-18.1660, -47.9440, origem="municipio_centroide", precisao="aproximada_municipio")
+        self.assertIsInstance(goiania, EntidadeDominio)
+        self.assertFalse(goiania.eh_aproximada())
+        self.assertTrue(catalao.eh_aproximada())
+        distancia = goiania.distancia_km_ate(catalao)
+        self.assertGreater(distancia, 200)
+        self.assertLess(distancia, 230)
+
+        emp = empresa_valida(latitude=-16.68, longitude=-49.26)
+        self.assertIsNotNone(emp.localizacao)
+        self.assertEqual(emp.localizacao.origem, "cep")
+
+        with self.assertRaises(DadosInvalidosError):
+            LocalizacaoGeografica(95, -49.25)
+
+    def test_pesos_classificacao_e_ordenacao_lead(self):
+        from src.dominio.pesos import PesosClassificacao
+        from src.dominio.entidade import EntidadeDominio
+
+        pesos = PesosClassificacao(50, 25, 25)
+        self.assertIsInstance(pesos, EntidadeDominio)
+        self.assertEqual(pesos.como_proporcoes(), (0.5, 0.25, 0.25))
+        with self.assertRaises(PerfilInvalidoError):
+            PesosClassificacao(50, 50, 50)
+
+        l1 = Lead(cnpj="11222333000181", razao_social="A", pontuacao=40)
+        l2 = Lead(cnpj="11444777000161", razao_social="B", pontuacao=90)
+        self.assertTrue(l1 < l2)
+        self.assertEqual(sorted([l1, l2], reverse=True), [l2, l1])
+
+
 if __name__ == "__main__":
     unittest.main()

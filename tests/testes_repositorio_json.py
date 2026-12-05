@@ -358,14 +358,19 @@ class TestFalhaDeGravacao(BaseJson):
         self.assertEqual(repo.listar_prospeccoes(), [])
 
     def test_valor_que_nao_cabe_em_json_e_rejeitado(self):
+        from unittest.mock import patch
+
         repo = self.abrir()
+        lead = Lead("11111111000111", "A", 80)
         prospeccao = Prospeccao(
             perfil_id=1,
-            leads=[Lead("11111111000111", "A", float("nan"))],
+            leads=[lead],
         )
 
-        with self.assertRaises(PersistenciaError):
-            repo.salvar_prospeccao(prospeccao)
+        # Simula um valor não serializável (NaN) chegando à camada JSON
+        with patch.object(lead, "to_dict", return_value={"pontuacao": float("nan")}):
+            with self.assertRaises(PersistenciaError):
+                repo.salvar_prospeccao(prospeccao)
 
         self.assertEqual(repo.listar_prospeccoes(), [])
         self.assertFalse(self.arquivo.exists())

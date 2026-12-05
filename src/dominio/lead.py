@@ -30,6 +30,83 @@ class Lead(EntidadeDominio):
     # Só acompanha a resposta da prospecção: não é gravada no banco.
     distancia_km: Optional[float] = field(default=None, compare=False)
 
+    def __post_init__(self):
+        super().__post_init__()
+        try:
+            self.cnpj = validacao.normalizar_cnpj(self.cnpj)
+        except ValueError as erro:
+            raise DadosInvalidosError(str(erro)) from erro
+        self._validar_pontuacao(self.pontuacao)
+        if not isinstance(self.razao_social, str):
+            raise DadosInvalidosError("Razão social deve ser um texto")
+        if isinstance(self.justificativas, str):
+            self.justificativas = [self.justificativas]
+        elif not isinstance(self.justificativas, (list, tuple)):
+            raise DadosInvalidosError("Justificativas devem ser uma lista")
+        else:
+            self.justificativas = [str(j) for j in self.justificativas]
+        try:
+            self.status = StatusLead(self.status)
+        except (ValueError, TypeError) as erro:
+            raise DadosInvalidosError(
+                f"Status de lead inválido: {self.status!r}"
+            ) from erro
+        if self.distancia_km is not None:
+            self._validar_distancia(self.distancia_km)
+        object.__setattr__(self, "_validado", True)
+
+    def __setattr__(self, nome: str, valor) -> None:
+        if not getattr(self, "_validado", False) or nome == "_validado":
+            super().__setattr__(nome, valor)
+            return
+        if nome == "cnpj":
+            try:
+                valor = validacao.normalizar_cnpj(valor)
+            except ValueError as erro:
+                raise DadosInvalidosError(str(erro)) from erro
+        elif nome == "pontuacao":
+            self._validar_pontuacao(valor)
+        elif nome == "status":
+            try:
+                valor = StatusLead(valor)
+            except (ValueError, TypeError) as erro:
+                raise DadosInvalidosError(f"Status de lead inválido: {valor!r}") from erro
+        elif nome == "distancia_km" and valor is not None:
+            self._validar_distancia(valor)
+        elif nome == "justificativas":
+            if not isinstance(valor, (list, tuple)):
+                raise DadosInvalidosError("Justificativas devem ser uma lista")
+            valor = [str(j) for j in valor]
+        super().__setattr__(nome, valor)
+
+    @staticmethod
+    def _validar_pontuacao(pontuacao) -> None:
+        if (
+            isinstance(pontuacao, bool)
+            or not isinstance(pontuacao, (int, float))
+            or not math.isfinite(pontuacao)
+        ):
+            raise DadosInvalidosError(f"Pontuação inválida: {pontuacao!r}")
+        if not 0 <= pontuacao <= 100:
+            raise DadosInvalidosError(
+                f"Pontuação deve estar entre 0 e 100, recebido: {pontuacao!r}"
+            )
+
+    @staticmethod
+    def _validar_distancia(distancia) -> None:
+        if (
+            isinstance(distancia, bool)
+            or not isinstance(distancia, (int, float))
+            or not math.isfinite(distancia)
+            or distancia < 0
+        ):
+            raise DadosInvalidosError(f"Distância inválida: {distancia!r}")
+
+    def __lt__(self, outro: object) -> bool:
+        if not isinstance(outro, Lead):
+            return NotImplemented
+        return self.pontuacao < outro.pontuacao
+
     @classmethod
     def de_recomendacao(cls, item: dict) -> "Lead":
         """Converte um item devolvido por Recomendador.recomendar() em Lead.

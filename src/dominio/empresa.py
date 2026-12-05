@@ -8,7 +8,12 @@ from typing import Optional
 
 from src.dominio import validacao
 from src.dominio.entidade import EntidadeDominio
-from src.excecoes import EmpresaInvalidaError
+from src.dominio.localizacao import (
+    ORIGENS_LOCALIZACAO,
+    PRECISOES_LOCALIZACAO,
+    LocalizacaoGeografica,
+)
+from src.excecoes import DadosInvalidosError, EmpresaInvalidaError
 
 
 @dataclass
@@ -30,6 +35,8 @@ class Empresa(EntidadeDominio):
     capital_social: Optional[float] = None
     data_inicio_atividade: Optional[date] = None
     data_situacao: Optional[date] = None
+    origem_localizacao: Optional[str] = field(default=None, compare=False)
+    precisao_localizacao: Optional[str] = field(default=None, compare=False)
 
     def __post_init__(self):
         super().__post_init__()
@@ -65,8 +72,83 @@ class Empresa(EntidadeDominio):
                 self.data_situacao = validacao.validar_data(
                     self.data_situacao, "Data da situação cadastral"
                 )
-        except ValueError as erro:
+            self._validar_geolocalizacao(
+                self.latitude,
+                self.longitude,
+                self.origem_localizacao,
+                self.precisao_localizacao,
+            )
+        except (ValueError, DadosInvalidosError) as erro:
             raise EmpresaInvalidaError(str(erro)) from erro
+        object.__setattr__(self, "_validado", True)
+
+    @staticmethod
+    def _validar_geolocalizacao(latitude, longitude, origem, precisao) -> None:
+        if origem is not None and origem not in ORIGENS_LOCALIZACAO:
+            raise ValueError(f"Origem de localização inválida: {origem!r}")
+        if precisao is not None and precisao not in PRECISOES_LOCALIZACAO:
+            raise ValueError(f"Precisão de localização inválida: {precisao!r}")
+        if latitude is not None:
+            LocalizacaoGeografica._validar_estado(
+                latitude, 0.0 if longitude is None else longitude,
+                origem or "cep", precisao or "exata",
+            )
+        elif longitude is not None:
+            LocalizacaoGeografica._validar_estado(
+                0.0, longitude,
+                origem or "cep", precisao or "exata",
+            )
+
+    def __setattr__(self, nome: str, valor) -> None:
+        if not getattr(self, "_validado", False) or nome == "_validado":
+            super().__setattr__(nome, valor)
+            return
+
+        try:
+            if nome == "cnpj":
+                valor = validacao.normalizar_cnpj(valor)
+            elif nome == "razao_social":
+                valor = validacao.validar_texto(valor, "Razão social")
+            elif nome == "cnae_principal":
+                valor = validacao.normalizar_cnae(valor)
+            elif nome == "porte":
+                valor = validacao.validar_inteiro(valor, "Porte")
+            elif nome == "municipio_ibge":
+                valor = validacao.normalizar_ibge(valor)
+            elif nome == "cnaes_secundarios":
+                valor = [validacao.normalizar_cnae(c) for c in (valor or [])]
+            elif nome == "situacao_cadastral" and valor is not None:
+                valor = validacao.normalizar_situacao(valor)
+            elif nome == "natureza_juridica" and valor is not None:
+                valor = validacao.normalizar_natureza_juridica(valor)
+            elif nome == "capital_social" and valor is not None:
+                valor = validacao.validar_capital(valor, "Capital social")
+            elif nome == "data_inicio_atividade" and valor is not None:
+                valor = validacao.validar_data(valor, "Data de início da atividade")
+            elif nome == "data_situacao" and valor is not None:
+                valor = validacao.validar_data(valor, "Data da situação cadastral")
+            elif nome in ("latitude", "longitude", "origem_localizacao", "precisao_localizacao"):
+                lat = valor if nome == "latitude" else self.latitude
+                lon = valor if nome == "longitude" else self.longitude
+                orig = valor if nome == "origem_localizacao" else self.origem_localizacao
+                prec = valor if nome == "precisao_localizacao" else self.precisao_localizacao
+                self._validar_geolocalizacao(lat, lon, orig, prec)
+        except (ValueError, DadosInvalidosError) as erro:
+            raise EmpresaInvalidaError(str(erro)) from erro
+
+        super().__setattr__(nome, valor)
+
+    @property
+    def localizacao(self) -> Optional[LocalizacaoGeografica]:
+        """Objeto de valor LocalizacaoGeografica quando há coordenadas válidas."""
+        if self.latitude is None or self.longitude is None:
+            return None
+        return LocalizacaoGeografica(
+            latitude=self.latitude,
+            longitude=self.longitude,
+            origem=self.origem_localizacao or "cep",
+            precisao=self.precisao_localizacao or "exata",
+        )
 
     @property
     def ativa(self) -> bool:
@@ -132,4 +214,6 @@ class Empresa(EntidadeDominio):
             capital_social=dados.get("capital_social"),
             data_inicio_atividade=dados.get("data_inicio_atividade"),
             data_situacao=dados.get("data_situacao"),
+            origem_localizacao=dados.get("origem_localizacao"),
+            precisao_localizacao=dados.get("precisao_localizacao"),
         )
