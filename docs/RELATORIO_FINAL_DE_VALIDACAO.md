@@ -15,7 +15,11 @@ Todas as fases de auditoria, correção estrutural de POO, reimplementação do 
 - [x] `ClassificadorPorConteudo` alinhado ao filtro de elegibilidade para considerar CNAEs principais e secundários.
 - [x] `ServicoConsultaEmpresa` atualizado para registrar `origem_localizacao` e `precisao_localizacao` (suportando centróide municipal como aproximação explícita, sem mascarar dados ausentes).
 - [x] `ClienteBrasilAPI` auditado (`ThreadPoolExecutor`, `Lock`, preservação de ordem, testes com `Barrier`).
-- [x] Suíte Python: **589 testes executados** (`384 OK`, `205 skipped` por ausência de `RADARLEAD_TEST_MYSQL_URL` / `RADARLEAD_TEST_DSN`).
+- [x] Busca filtrada no MySQL (`RepositorioMySQL.buscar_candidatas`) e migration `sql/mysql/002_indices_e_cache_prospeccao.sql`.
+- [x] Enriquecimento seletivo com BrasilAPI CEP V2, cache com TTL (`CacheBrasilAPI`) e fallback para centróide municipal (`obter_centroide`).
+- [x] Ranking determinístico limitado a até **25 leads** (`ServicoProspeccao` e `RecomendadorComFiltro`).
+- [x] Rotas auxiliares `GET /api/consulta-cnpj/<cnpj>` e `POST /api/sugerir-cnaes`, além de preenchimento via BrasilAPI e exibição de localização/precisão no frontend.
+- [x] Suíte Python: **595 testes executados** (`390 OK`, `205 skipped` por ausência de `RADARLEAD_TEST_MYSQL_URL` / `RADARLEAD_TEST_DSN`).
 - [x] Suíte `frontend/tests`: **7 testes OK**.
 - [x] Suíte React (`Vitest`): **248 testes OK** (15 arquivos).
 - [x] Build de produção (`Vite`): **OK**.
