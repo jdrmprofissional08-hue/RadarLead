@@ -29,6 +29,8 @@ class Lead(EntidadeDominio):
     # distância em linha reta até a origem da busca, informada pelo recomendador.
     # Só acompanha a resposta da prospecção: não é gravada no banco.
     distancia_km: Optional[float] = field(default=None, compare=False)
+    origem_localizacao: Optional[str] = field(default=None, compare=False)
+    precisao_localizacao: Optional[str] = field(default=None, compare=False)
 
     def __post_init__(self):
         super().__post_init__()
@@ -166,6 +168,8 @@ class Lead(EntidadeDominio):
             pontuacao=pontuacao,
             justificativas=[str(j) for j in justificativas],
             distancia_km=distancia,
+            origem_localizacao=item.get("origem_localizacao"),
+            precisao_localizacao=item.get("precisao_localizacao"),
         )
 
     @property

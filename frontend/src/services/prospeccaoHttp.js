@@ -69,10 +69,14 @@ export function adaptarLeads(leads, { incluirDistancia = false } = {}) {
     const {
       cnpj, razao_social, pontuacao, justificativas,
       cnae_principal, porte, porte_descricao, municipio_ibge, status, distancia_km,
+      origem_localizacao, precisao_localizacao, dados_cadastrais_disponiveis,
     } = lead
     return {
       cnpj, razao_social, pontuacao, justificativas, cnae_principal, porte, porte_descricao, municipio_ibge, status,
       ...(incluirDistancia && Number.isFinite(distancia_km) && distancia_km >= 0 && { distancia_km }),
+      ...(origem_localizacao && { origem_localizacao }),
+      ...(precisao_localizacao && { precisao_localizacao }),
+      ...(typeof dados_cadastrais_disponiveis === 'boolean' && { dados_cadastrais_disponiveis }),
     }
   })
 }
