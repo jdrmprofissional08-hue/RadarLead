@@ -469,6 +469,72 @@ class RepositorioMySQL(Repositorio):
         with self._transacao() as cur:
             return self._ler_empresas(cur, "", ())
 
+    def buscar_candidatas(
+        self,
+        perfil: Perfil,
+        cnpj_excluir: Optional[str] = None,
+        limite: int = 200,
+    ) -> list[Empresa]:
+        """Pré-seleciona candidatas ativas direto no MySQL com ordenação preliminar."""
+        cnaes = list(perfil.cnaes_desejados)
+        if not cnaes or limite <= 0:
+            return []
+
+        marcadores = _marcadores_sql(cnaes)
+        condicoes = [
+            "e.situacao_cod = '2'",
+            f"(e.cnae_principal IN ({marcadores}) "
+            f"OR EXISTS (SELECT 1 FROM estabelecimento_cnae_secundario ecs "
+            f"WHERE ecs.cnpj = e.cnpj AND ecs.cnae IN ({marcadores})))",
+        ]
+        parametros: list = [*cnaes, *cnaes]
+
+        if cnpj_excluir:
+            condicoes.append("e.cnpj <> %s")
+            parametros.append(cnpj_excluir)
+
+        if perfil.capital_minimo and perfil.capital_minimo > 0:
+            condicoes.append("emp.capital_social >= %s")
+            parametros.append(perfil.capital_minimo)
+
+        where_sql = "WHERE " + " AND ".join(condicoes)
+        ordem_sql = (
+            f"ORDER BY "
+            f"(e.cnae_principal IN ({marcadores})) DESC, "
+            f"(emp.porte_cod = %s) DESC, "
+            f"(c.municipio_ibge = %s) DESC, "
+            f"(c.latitude IS NOT NULL AND c.longitude IS NOT NULL) DESC, "
+            f"e.cnpj ASC "
+            f"LIMIT %s"
+        )
+        parametros.extend([*cnaes, perfil.porte_desejado, perfil.municipio_alvo_ibge, int(limite)])
+
+        sql = (
+            "SELECT e.cnpj, emp.razao_social, e.cnae_principal, emp.porte_cod, "
+            "       c.municipio_ibge, c.cep, c.latitude, c.longitude, "
+            "       e.situacao_cod, emp.natureza_juridica_cod, "
+            "       emp.capital_social, e.data_inicio_atividade, e.data_situacao "
+            "  FROM estabelecimento e "
+            "  JOIN empresa emp ON emp.cnpj_basico = e.cnpj_basico "
+            "  LEFT JOIN cep c ON c.cep = e.cep "
+            f" {where_sql} {ordem_sql}"
+        )
+        with self._transacao() as cur:
+            cur.execute(sql, tuple(parametros))
+            linhas = cur.fetchall()
+            return self._hidratar_empresas(cur, linhas)
+
+    def atualizar_coordenadas_cep(self, cep: str, latitude: float, longitude: float) -> None:
+        """Grava coordenadas obtidas via CEP V2 na tabela `cep` para reuso futuro."""
+        cep_limpo = re.sub(r"\D", "", str(cep or ""))
+        if len(cep_limpo) != 8:
+            return
+        with self._transacao() as cur:
+            cur.execute(
+                "UPDATE cep SET latitude = %s, longitude = %s WHERE cep = %s",
+                (float(latitude), float(longitude), cep_limpo),
+            )
+
     def _gravar_empresa(self, cur, empresa: Empresa) -> None:
         cep = re.sub(r"\D", "", str(empresa.cep or ""))
         if len(cep) != 8:
@@ -560,19 +626,23 @@ class RepositorioMySQL(Repositorio):
               ORDER BY e.cnpj""",
             parametros,
         )
-        linhas = cur.fetchall()
+        return RepositorioMySQL._hidratar_empresas(cur, cur.fetchall())
 
+    @staticmethod
+    def _hidratar_empresas(cur, linhas) -> list[Empresa]:
+        if not linhas:
+            return []
+
+        cnpjs = [linha[0] for linha in linhas]
         secundarios: dict[str, list[str]] = {}
-        if linhas:
-            cnpjs = [linha[0] for linha in linhas]
-            cur.execute(
-                f"""SELECT cnpj, cnae FROM estabelecimento_cnae_secundario
-                     WHERE cnpj IN ({_marcadores_sql(cnpjs)})
-                  ORDER BY cnpj, cnae""",
-                cnpjs,
-            )
-            for cnpj, cnae in cur.fetchall():
-                secundarios.setdefault(cnpj, []).append(cnae)
+        cur.execute(
+            f"""SELECT cnpj, cnae FROM estabelecimento_cnae_secundario
+                 WHERE cnpj IN ({_marcadores_sql(cnpjs)})
+              ORDER BY cnpj, cnae""",
+            cnpjs,
+        )
+        for cnpj, cnae in cur.fetchall():
+            secundarios.setdefault(cnpj, []).append(cnae)
 
         empresas = []
         for (cnpj, razao, cnae, porte, ibge, cep, lat, lon,

@@ -11,10 +11,22 @@ const rotulosStatus = new Map([
   ['descartado', 'Descartado'],
 ])
 
+const rotulosOrigemGeo = new Map([
+  ['cep', 'CEP'],
+  ['municipio_centroide', 'Centróide municipal'],
+  ['informada', 'Informada'],
+])
+const rotulosPrecisaoGeo = new Map([
+  ['exata', 'exata'],
+  ['aproximada_cep', 'aproximada (CEP)'],
+  ['aproximada_municipio', 'aproximada (município)'],
+])
+
 export default function ResultadoEmpresa({ empresa }) {
   const municipio = municipiosPorCodigo.get(empresa.municipio_ibge)
   const cnae = empresa.cnae_principal?.replace(/^(\d{4})(\d)(\d{2})$/, '$1-$2/$3')
-  const { pontuacao, distancia_km } = empresa
+  const cnpjFormatado = empresa.cnpj?.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+  const { pontuacao, distancia_km, origem_localizacao, precisao_localizacao } = empresa
   const pontuacaoFinita = Number.isFinite(pontuacao)
   const naFaixa = pontuacaoFinita && pontuacao >= 0 && pontuacao <= 100
   const pontos = pontuacaoFinita ? formatoPontos.format(pontuacao) : indisponivel
@@ -39,6 +51,12 @@ export default function ResultadoEmpresa({ empresa }) {
       </header>
 
       <dl className="mt-3 grid gap-2 wrap-anywhere rounded-lg bg-fundo px-3 py-2.5 text-sm sm:grid-cols-3">
+        {cnpjFormatado && (
+          <div>
+            <dt className="mb-0.5 font-medium text-suave">CNPJ</dt>
+            <dd>{cnpjFormatado}</dd>
+          </div>
+        )}
         <div>
           <dt className="mb-0.5 font-medium text-suave">CNAE principal</dt>
           <dd>{cnae || indisponivel}</dd>
@@ -61,6 +79,15 @@ export default function ResultadoEmpresa({ empresa }) {
           <div>
             <dt className="mb-0.5 font-medium text-suave">Distância em linha reta</dt>
             <dd>{formatoDistancia.format(distancia_km)} km</dd>
+          </div>
+        )}
+        {origem_localizacao && (
+          <div>
+            <dt className="mb-0.5 font-medium text-suave">Localização</dt>
+            <dd>
+              {rotulosOrigemGeo.get(origem_localizacao) ?? origem_localizacao}
+              {precisao_localizacao ? ` — ${rotulosPrecisaoGeo.get(precisao_localizacao) ?? precisao_localizacao}` : ''}
+            </dd>
           </div>
         )}
       </dl>

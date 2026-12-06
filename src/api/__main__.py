@@ -50,14 +50,19 @@ def montar_repositorio(ambiente=None):
 def montar_app(ambiente=None, demo: bool = False):
     ambiente = os.environ if ambiente is None else ambiente
     repositorio = montar_repositorio(ambiente)
+    fonte_empresas = None
     if demo:
         repositorio.salvar_empresas(empresas_de_exemplo())
+    else:
+        from src.servicos.fonte_empresas_reais import FonteEmpresasReais
+
+        fonte_empresas = FonteEmpresasReais(repositorio)
 
     origens = ambiente.get("RADARLEAD_CORS_ORIGENS")
     origens = tuple(o.strip() for o in origens.split(",") if o.strip()) if origens else ORIGENS_PADRAO
 
     recomendador = RecomendadorDoProjeto(Fornecedor.do_ambiente(ambiente))
-    return criar_app(repositorio, recomendador, origens)
+    return criar_app(repositorio, recomendador, origens, fonte_empresas=fonte_empresas)
 
 
 def main(argv=None) -> int:

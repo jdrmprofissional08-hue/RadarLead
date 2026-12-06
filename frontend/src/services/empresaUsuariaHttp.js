@@ -39,3 +39,15 @@ export function salvarEmpresa({ nome, cnpj, email }) {
     body: JSON.stringify({ nome, cnpj, email }),
   })
 }
+
+export async function consultarDadosPorCnpj(cnpj) {
+  const digitos = String(cnpj || '').replace(/\D/g, '')
+  if (digitos.length !== 14) {
+    throw new Error('Informe os 14 dígitos do CNPJ para consultar na BrasilAPI.')
+  }
+  const { status, corpo } = await solicitarCadastro(`/api/consulta-cnpj/${digitos}`, { method: 'GET' })
+  if (status !== 200 || !corpo) {
+    throw new Error(corpo?.erro?.mensagem || 'Não foi possível consultar este CNPJ na BrasilAPI.')
+  }
+  return corpo
+}

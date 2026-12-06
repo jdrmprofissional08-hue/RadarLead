@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import ProdutosEmpresa from '../components/ProdutosEmpresa.jsx'
-import { consultarEmpresa, salvarEmpresa } from '../services/empresaUsuariaHttp.js'
+import { consultarDadosPorCnpj, consultarEmpresa, salvarEmpresa } from '../services/empresaUsuariaHttp.js'
 import { empresaVazia, formatarCnpj, validarEmpresa } from '../utils/empresaUsuaria.js'
 
 const campos = [
@@ -30,6 +30,7 @@ function CadastroEmpresa() {
   const [tentativa, setTentativa] = useState(0)
   const [erros, setErros] = useState({})
   const [envio, setEnvio] = useState({ etapa: 'inicial' })
+  const [buscaCnpj, setBuscaCnpj] = useState({ etapa: 'inicial' })
   const emEnvio = useRef(false)
   const campoCnpj = useRef(null)
   const selecaoCnpj = useRef(null)
@@ -84,6 +85,21 @@ function CadastroEmpresa() {
     })
     return () => controle.abort()
   }, [tentativa])
+
+  async function preencherPorCnpj() {
+    setBuscaCnpj({ etapa: 'carregando' })
+    try {
+      const retorno = await consultarDadosPorCnpj(dados.cnpj)
+      setDados((atuais) => ({
+        ...atuais,
+        nome: retorno.razao_social || atuais.nome,
+      }))
+      setErros((atuais) => ({ ...atuais, nome: undefined, cnpj: undefined }))
+      setBuscaCnpj({ etapa: 'sucesso', dados: retorno })
+    } catch (erro) {
+      setBuscaCnpj({ etapa: 'erro', mensagem: erro.message })
+    }
+  }
 
   async function enviar(evento) {
     evento.preventDefault()
@@ -164,9 +180,27 @@ function CadastroEmpresa() {
               {erros[chave] && <p id={`erro-empresa-${chave}`} className="mt-2 text-sm text-erro">{erros[chave]}</p>}
             </div>
           ))}
-          <button type="submit" className="min-h-11 w-full rounded-lg bg-turquesa px-4 text-sm font-semibold text-marinho disabled:opacity-60 sm:w-auto">
-            Salvar empresa
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button type="submit" className="min-h-11 w-full rounded-lg bg-turquesa px-4 text-sm font-semibold text-marinho disabled:opacity-60 sm:w-auto">
+              Salvar empresa
+            </button>
+            <button
+              type="button"
+              onClick={preencherPorCnpj}
+              disabled={buscaCnpj.etapa === 'carregando'}
+              className="min-h-11 w-full rounded-lg border border-controle bg-superficie px-4 text-sm font-semibold text-marinho disabled:opacity-60 sm:w-auto"
+            >
+              {buscaCnpj.etapa === 'carregando' ? 'Consultando CNPJ…' : 'Preencher via BrasilAPI'}
+            </button>
+          </div>
+          {buscaCnpj.etapa === 'sucesso' && (
+            <p className="text-sm text-suave">
+              Dados obtidos: {buscaCnpj.dados.razao_social}
+              {buscaCnpj.dados.municipio ? ` — ${buscaCnpj.dados.municipio}/${buscaCnpj.dados.uf}` : ''}
+              {buscaCnpj.dados.cnae_principal ? ` (CNAE ${buscaCnpj.dados.cnae_principal})` : ''}.
+            </p>
+          )}
+          {buscaCnpj.etapa === 'erro' && <p className="text-sm text-erro">{buscaCnpj.mensagem}</p>}
         </fieldset>
         <div role="status" className="text-sm text-acao">
           {salvando && 'Salvando empresa…'}

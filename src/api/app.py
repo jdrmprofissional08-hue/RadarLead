@@ -45,6 +45,7 @@ from src.excecoes import (
 from src.persistencia.repositorio import Repositorio
 from src.servicos.servico_perfil import ServicoPerfil
 from src.servicos.servico_prospeccao import ServicoProspeccao
+from src.servicos.sugestor_cnaes import sugerir_cnaes_por_modelo
 
 ORIGENS_PADRAO = ("http://localhost:5173", "http://127.0.0.1:5173")
 
@@ -62,18 +63,22 @@ def criar_app(
     repositorio: Repositorio,
     recomendador,
     origens_permitidas=ORIGENS_PADRAO,
+    fonte_empresas=None,
+    cliente_api=None,
 ) -> Flask:
     """
     repositorio: qualquer implementação de Repositorio.
     recomendador: objeto com recomendar(empresas, perfil) -> list[dict].
     origens_permitidas: origens do frontend liberadas no CORS ("*" libera todas).
+    fonte_empresas: provedor opcional de empresas candidatas (ex.: FonteEmpresasReais).
+    cliente_api: cliente opcional para consulta de CNPJ na BrasilAPI.
     """
     app = Flask(__name__, static_folder=None)
     app.json.ensure_ascii = False  # acentos legíveis no JSON
     app.json.sort_keys = False
 
     perfis = ServicoPerfil(repositorio)
-    prospeccoes = ServicoProspeccao(repositorio, recomendador)
+    prospeccoes = ServicoProspeccao(repositorio, recomendador, fonte_empresas=fonte_empresas)
     trava = threading.RLock()
     origens = tuple(origens_permitidas)
 
@@ -174,6 +179,7 @@ def criar_app(
             servico = ServicoProspeccao(
                 repositorio,
                 com_origem(origem["latitude"], origem["longitude"], origem["raio_km"]),
+                fonte_empresas=fonte_empresas,
             )
 
         prospeccao = servico.executar(perfil.id)
@@ -217,6 +223,65 @@ def criar_app(
     @app.get("/api/perfis")
     def listar_perfis():
         return jsonify({"perfis": [p.to_dict() for p in _perfis_da_empresa()]})
+
+    @app.get("/api/consulta-cnpj/<path:cnpj>")
+    def consultar_cnpj_externo(cnpj):
+        from src.integracoes.brasilapi import ClienteBrasilAPI
+        from src.integracoes.centroides import obter_centroide
+        from src.integracoes.normalizador import Normalizador
+
+        try:
+            cnpj_limpo = validacao.normalizar_cnpj(cnpj)
+        except ValueError as erro:
+            raise DadosInvalidosError(str(erro)) from erro
+
+        cliente = cliente_api or ClienteBrasilAPI(timeout=8)
+        normalizador = Normalizador()
+        try:
+            bruto = cliente.consultar_cnpj(cnpj_limpo)
+            dados = normalizador.normalizar_cnpj(bruto)
+        except ValueError as erro:
+            if "nao encontrado" in str(erro).lower():
+                raise RegistroNaoEncontradoError(str(erro)) from erro
+            raise DadosInvalidosError(str(erro)) from erro
+        except ConnectionError as erro:
+            raise _Pedido("servico_externo_indisponivel", str(erro)) from erro
+
+        dados["nome_fantasia"] = (bruto.get("nome_fantasia") or "").strip() or None
+        dados["uf"] = (bruto.get("uf") or "").strip() or None
+        dados["municipio"] = (bruto.get("municipio") or "").strip() or None
+        dados["origem_localizacao"] = "nao_informada"
+        dados["precisao_localizacao"] = "desconhecida"
+
+        if dados.get("cep"):
+            try:
+                cep_bruto = cliente.consultar_cep(str(dados["cep"]))
+                cep_norm = normalizador.normalizar_cep(cep_bruto)
+                dados["cep"] = cep_norm["cep"]
+                if cep_norm["latitude"] is not None and cep_norm["longitude"] is not None:
+                    dados["latitude"] = cep_norm["latitude"]
+                    dados["longitude"] = cep_norm["longitude"]
+                    dados["origem_localizacao"] = "cep"
+                    dados["precisao_localizacao"] = "aproximada_cep"
+            except (ValueError, ConnectionError):
+                pass
+
+        if dados.get("latitude") is None and dados.get("municipio_ibge"):
+            centroide = obter_centroide(dados["municipio_ibge"])
+            if centroide is not None:
+                dados["latitude"], dados["longitude"] = centroide
+                dados["origem_localizacao"] = "municipio_centroide"
+                dados["precisao_localizacao"] = "aproximada_municipio"
+
+        return jsonify(dados)
+
+    @app.post("/api/sugerir-cnaes")
+    def sugerir_cnaes():
+        dados = _ler_objeto()
+        descricao = dados.get("descricao")
+        if not isinstance(descricao, str) or not descricao.strip():
+            raise DadosInvalidosError("Informe a descrição do modelo de negócio ou produto")
+        return jsonify({"sugestoes": sugerir_cnaes_por_modelo(descricao)})
 
     # --- Leitura do pedido -------------------------------------------------
 
@@ -363,6 +428,8 @@ def criar_app(
     def _lead(lead) -> dict:
         dados = lead.to_dict()
         dados["distancia_km"] = lead.distancia_km  # null quando o recomendador não informa
+        dados["origem_localizacao"] = lead.origem_localizacao
+        dados["precisao_localizacao"] = lead.precisao_localizacao
         try:
             empresa = repositorio.buscar_empresa(lead.cnpj)
         except RegistroNaoEncontradoError:
@@ -375,6 +442,9 @@ def criar_app(
             DESCRICAO_PORTE.get(empresa.porte) if empresa else None
         )
         dados["municipio_ibge"] = empresa.municipio_ibge if empresa else None
+        dados["dados_cadastrais_disponiveis"] = bool(
+            empresa is not None and empresa.situacao_cadastral is not None
+        )
         return dados
 
     # --- Erros -----------------------------------------------------------

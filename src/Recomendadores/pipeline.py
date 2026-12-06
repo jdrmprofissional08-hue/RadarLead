@@ -172,7 +172,9 @@ class RecomendadorComFiltro(Recomendador):
         return empresa, {
             "compatibilidade": compatibilidade,
             "fator_atividade": fator,
-            "distancia_km": round(distancia, 2)
+            "distancia_km": round(distancia, 2),
+            "origem_localizacao": dados.get("origem_localizacao"),
+            "precisao_localizacao": dados.get("precisao_localizacao"),
         }
 
     def recomendar(self, empresas: list, perfil: dict) -> list:
@@ -282,12 +284,12 @@ class RecomendadorComFiltro(Recomendador):
                 raise ValueError("Justificativas inválidas")
 
             resultado = dict(item)
-            resultado["distancia_km"] = metadados[cnpj][
-                "distancia_km"
-            ]
-            resultado["compatibilidade"] = metadados[cnpj][
-                "compatibilidade"
-            ]
+            resultado["distancia_km"] = metadados[cnpj]["distancia_km"]
+            resultado["compatibilidade"] = metadados[cnpj]["compatibilidade"]
+            if metadados[cnpj].get("origem_localizacao"):
+                resultado["origem_localizacao"] = metadados[cnpj]["origem_localizacao"]
+            if metadados[cnpj].get("precisao_localizacao"):
+                resultado["precisao_localizacao"] = metadados[cnpj]["precisao_localizacao"]
 
             resultados.append(resultado)
             retornados.add(cnpj)
@@ -298,8 +300,11 @@ class RecomendadorComFiltro(Recomendador):
             )
 
         resultados.sort(
-            key=lambda item: item["pontuacao"],
-            reverse=True
+            key=lambda item: (
+                -item["pontuacao"],
+                item["distancia_km"] if item.get("distancia_km") is not None else float("inf"),
+                item["cnpj"],
+            )
         )
 
         return resultados

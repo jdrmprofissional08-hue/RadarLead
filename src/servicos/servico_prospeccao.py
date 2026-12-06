@@ -32,26 +32,34 @@ class ServicoProspeccao:
         repositorio: Repositorio,
         recomendador,
         fonte_empresas: Optional[Callable[[Perfil], list[Empresa]]] = None,
+        limite_leads: int = 25,
     ):
         self._repositorio = repositorio
         self._recomendador = recomendador
         self._fonte_empresas = fonte_empresas
+        self._limite_leads = limite_leads
 
     def executar(self, perfil_id: int) -> Prospeccao:
         perfil = self._repositorio.buscar_perfil(perfil_id)
         empresas = self._obter_empresas(perfil)
         recomendacoes = self._recomendar(empresas, perfil)
-        leads = self._criar_leads(recomendacoes)
+        leads = self._criar_leads(recomendacoes, self._limite_leads)
 
         prospeccao = Prospeccao(
             perfil_id=perfil.id,
             leads=leads,
             total_empresas_avaliadas=len(empresas),
         )
-        distancias = {lead.cnpj: lead.distancia_km for lead in leads}
+        metadados_geo = {
+            lead.cnpj: (lead.distancia_km, lead.origem_localizacao, lead.precisao_localizacao)
+            for lead in leads
+        }
         salva = self._repositorio.salvar_prospeccao(prospeccao)
-        for lead in salva.leads:  # a distância não vai ao banco: reanexa à resposta
-            lead.distancia_km = distancias.get(lead.cnpj)
+        for lead in salva.leads:  # dados geográficos da execução não vão ao banco: reanexa à resposta
+            dist, orig, prec = metadados_geo.get(lead.cnpj, (None, None, None))
+            lead.distancia_km = dist
+            lead.origem_localizacao = orig
+            lead.precisao_localizacao = prec
         return salva
 
     def buscar(self, prospeccao_id: int) -> Prospeccao:
@@ -90,14 +98,27 @@ class ServicoProspeccao:
         return resultado
 
     @staticmethod
-    def _criar_leads(recomendacoes: list) -> list[Lead]:
+    def _criar_leads(recomendacoes: list, limite_leads: int = 25) -> list[Lead]:
         try:
-            leads = [Lead.de_recomendacao(item) for item in recomendacoes]
+            brutos = [Lead.de_recomendacao(item) for item in recomendacoes]
         except DadosInvalidosError as erro:
             raise RecomendadorError(
                 f"Resposta do recomendador fora do contrato: {erro}"
             ) from erro
 
-        # maior pontuação primeiro; empates mantêm a ordem do recomendador
-        leads.sort(key=lambda lead: lead.pontuacao, reverse=True)
-        return leads
+        leads: list[Lead] = []
+        vistos: set[str] = set()
+        for lead in brutos:
+            if lead.cnpj not in vistos:
+                vistos.add(lead.cnpj)
+                leads.append(lead)
+
+        # Maior pontuação primeiro; empate por menor distância, depois CNPJ.
+        leads.sort(
+            key=lambda lead: (
+                -lead.pontuacao,
+                lead.distancia_km if lead.distancia_km is not None else float("inf"),
+                lead.cnpj,
+            )
+        )
+        return leads[:limite_leads] if limite_leads and limite_leads > 0 else leads
