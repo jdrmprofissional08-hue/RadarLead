@@ -38,6 +38,10 @@ class ClienteBrasilAPI:
         except HTTPError as erro:
             if erro.code == 404:
                 raise ValueError("CNPJ nao encontrado") from erro
+            if erro.code == 429:
+                raise ConnectionError(
+                    "Limite de requisicoes na BrasilAPI atingido (HTTP 429)"
+                ) from erro
 
             raise ConnectionError(
                 f"Erro HTTP na BrasilAPI: {erro.code}"
@@ -82,6 +86,10 @@ class ClienteBrasilAPI:
         except HTTPError as erro:
             if erro.code == 404:
                 raise ValueError("CEP nao encontrado") from erro
+            if erro.code == 429:
+                raise ConnectionError(
+                    "Limite de requisicoes na BrasilAPI atingido (HTTP 429)"
+                ) from erro
 
             raise ConnectionError(
                 f"Erro HTTP na BrasilAPI: {erro.code}"

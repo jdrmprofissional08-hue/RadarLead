@@ -19,6 +19,7 @@ ORIGENS_LOCALIZACAO = (
 
 PRECISOES_LOCALIZACAO = (
     "exata",
+    "aproximada_cep",
     "aproximada_municipio",
     "desconhecida",
 )

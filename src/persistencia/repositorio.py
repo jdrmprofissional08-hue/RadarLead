@@ -51,6 +51,40 @@ class Repositorio(ABC):
     def listar_empresas(self) -> list[Empresa]:
         """Todas as empresas, em ordem de inserção."""
 
+    def buscar_candidatas(
+        self,
+        perfil: Perfil,
+        cnpj_excluir: Optional[str] = None,
+        limite: int = 200,
+    ) -> list[Empresa]:
+        """Pré-seleciona empresas ativas e compatíveis com o perfil (até `limite`).
+
+        Implementação padrão em memória; repositórios SQL sobrescrevem com
+        consulta filtrada e indexada direto no banco.
+        """
+        cnaes_alvo = set(perfil.cnaes_desejados)
+        candidatas = []
+        for emp in self.listar_empresas():
+            if emp.situacao_cadastral != 2:
+                continue
+            if cnpj_excluir and emp.cnpj == cnpj_excluir:
+                continue
+            if perfil.capital_minimo and (emp.capital_social or 0) < perfil.capital_minimo:
+                continue
+            cnaes_emp = {emp.cnae_principal} | set(emp.cnaes_secundarios or [])
+            if not (cnaes_emp & cnaes_alvo):
+                continue
+            prioridade = (
+                1 if emp.cnae_principal in cnaes_alvo else 0,
+                1 if emp.porte == perfil.porte_desejado else 0,
+                1 if emp.municipio_ibge == perfil.municipio_alvo_ibge else 0,
+                1 if (emp.latitude is not None and emp.longitude is not None) else 0,
+            )
+            candidatas.append((prioridade, emp.cnpj, emp))
+
+        candidatas.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in candidatas[:limite]]
+
     # --- Prospecções -------------------------------------------------------
 
     @abstractmethod
