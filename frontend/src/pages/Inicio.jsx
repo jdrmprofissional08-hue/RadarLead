@@ -33,14 +33,6 @@ export default function Inicio() {
           >
             Abrir perfil de prospecção
           </Link>
-          {modo === 'http' && (
-            <Link
-              to="/minha-empresa"
-              className="inline-flex min-h-11 items-center rounded-lg border border-controle px-5 text-sm font-semibold text-marinho transition-colors hover:bg-acao-suave"
-            >
-              Minha empresa
-            </Link>
-          )}
         </div>
       </div>
     </main>

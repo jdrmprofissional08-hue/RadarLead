@@ -6,6 +6,7 @@ Quando o híbrido não tem histórico, usa conteúdo e informa o motivo.
 from __future__ import annotations
 
 import csv
+import os
 from pathlib import Path
 
 from src.api.recomendador_projeto import Fornecedor, RecomendadorDoProjeto
@@ -74,6 +75,9 @@ class RecomendadorTreinado(RecomendadorDoProjeto):
             return historico
 
     def recomendar(self, empresas: list, perfil: dict) -> list:
+        if os.environ.get("RADARLEAD_LOCALIZACAO") == "municipio":
+            from src.Recomendadores.recomendador_municipal import recomendar_cidades
+            return recomendar_cidades(empresas, perfil, limite=5)
         if self.modo == 'conteudo':
             return super().recomendar(empresas, perfil)
         historico = self._historico(perfil)

@@ -3,7 +3,6 @@ import CriteriosSalvos from '../components/CriteriosSalvos.jsx'
 import EstadoConsulta from '../components/EstadoConsulta.jsx'
 import useConsultaApi from '../components/useConsultaApi.js'
 import { listarPerfisSalvos } from '../services/perfisHttp.js'
-import { listarProdutos } from '../services/produtosHttp.js'
 import { idDaRota } from '../services/historicoHttp.js'
 import { obterServicoProspeccao } from '../services/prospeccao.js'
 import PerfilProspeccao from './PerfilProspeccao.jsx'
@@ -12,19 +11,17 @@ const link = 'inline-flex min-h-11 items-center font-semibold text-acao underlin
 
 function ListaPerfis() {
   const perfis = useConsultaApi(listarPerfisSalvos)
-  const produtos = useConsultaApi(listarProdutos)
   return (
     <>
       <EstadoConsulta consulta={perfis} carregando="Carregando perfis salvos…" />
       {perfis.dados?.length === 0 && <p className="mt-4 text-suave">Nenhum perfil salvo.</p>}
       {!!perfis.dados?.length && (
         <>
-          <EstadoConsulta consulta={produtos} carregando="Consultando nomes de produtos…" rotulo="Recarregar produtos" />
           <ul className="mt-5 grid gap-4 lg:grid-cols-2">
             {perfis.dados.map((perfil) => (
               <li key={perfil.id} className="min-w-0 rounded-xl border border-divisor bg-superficie p-4 sm:p-5">
                 <h2 className="break-words text-lg font-semibold text-marinho">{perfil.nome}</h2>
-                <CriteriosSalvos perfil={perfil} produtos={produtos.dados} />
+                <CriteriosSalvos perfil={perfil} />
                 <div className="mt-3 flex flex-wrap gap-x-5">
                   <Link className={link} to={`/perfis/${perfil.id}/usar`} aria-label={`Usar perfil ${perfil.nome}`}>Usar perfil</Link>
                   <Link className={link} to={`/historico?perfil_id=${perfil.id}`} aria-label={`Ver histórico de ${perfil.nome}`}>Ver histórico</Link>
@@ -52,7 +49,7 @@ async function carregarPerfil(signal, id) {
   const perfis = await listarPerfisSalvos(signal)
   const perfil = perfis.find((item) => item.id === id)
   if (!perfil) throw new Error('Perfil não encontrado ou indisponível para esta empresa.')
-  return { perfil, produtos: await listarProdutos(signal) }
+  return { perfil, produtos: [] }
 }
 
 function CarregarPerfil({ id }) {

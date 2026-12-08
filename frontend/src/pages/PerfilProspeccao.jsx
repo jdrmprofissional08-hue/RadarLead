@@ -1,128 +1,136 @@
 import { useRef, useState } from 'react'
-import { Link } from 'react-router'
-import useProdutoDoPerfil from '../components/useProdutoDoPerfil.js'
 import FormularioPerfil from '../components/FormularioPerfil.jsx'
 import ListaResultados from '../components/ListaResultados.jsx'
 import { obterServicoProspeccao } from '../services/prospeccao.js'
-import { ErroProspeccaoHttp } from '../services/prospeccaoHttp.js'
 
-const formatoOrigem = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits: 21 })
-
-export default function PerfilProspeccao({ perfilInicial, produtosIniciais }) {
-  const [busca, setBusca] = useState({ etapa: 'inicial' })
-  const buscaAtual = useRef(null)
+export default function PerfilProspeccao({ perfilInicial }) {
+  const [busca, setBusca] = useState({ etapa: 'inicial', leads: [] })
+  const [nomeDemo, setNomeDemo] = useState('')
+  const [cnpjDemo, setCnpjDemo] = useState('')
+  const executando = useRef(false)
   const { modo, buscarEmpresas } = obterServicoProspeccao()
 
-  const associacao = useProdutoDoPerfil(perfilInicial, produtosIniciais)
-
-  function invalidarBusca() {
-    buscaAtual.current = null
-    setBusca({ etapa: 'inicial' })
-  }
-
-  async function buscar(dados) {
-    if (buscaAtual.current !== null) return
-    const perfil = modo === 'http' ? associacao.preparar(dados) : dados
-    if (!perfil) return
-    const idBusca = Symbol()
-    buscaAtual.current = idBusca
-    setBusca({ etapa: 'carregando' })
+  async function buscar(perfil) {
+    if (executando.current) return
+    executando.current = true
+    setBusca({ etapa: 'carregando', leads: [] })
 
     try {
-      const retorno = await buscarEmpresas(perfil)
-      if (idBusca === buscaAtual.current) {
-        if (modo === 'http') associacao.confirmar(retorno.perfil, perfil)
-        setBusca({
-          etapa: 'concluida',
-          execucao: modo === 'http' ? retorno : { leads: retorno },
-        })
+      const resposta = await buscarEmpresas(perfil)
+      const leads = Array.isArray(resposta)
+        ? resposta
+        : resposta?.leads
+
+      if (!Array.isArray(leads)) {
+        throw new Error('A API n?o retornou uma lista v?lida.')
       }
+
+      if (modo === 'http' && Number.isInteger(resposta?.id)) {
+        try {
+          localStorage.setItem(
+            `radarlead:demo:${resposta.id}`,
+            JSON.stringify({
+              nome: nomeDemo.trim(),
+              cnpj: cnpjDemo.trim()
+            })
+          )
+        } catch {
+          // Identifica??o de demonstra??o ? opcional.
+        }
+      }
+
+      setBusca({
+        etapa: 'concluida',
+        leads: leads.filter(Boolean)
+      })
     } catch (erro) {
-      if (idBusca === buscaAtual.current) {
-        const mensagem = modo === 'simulado'
-          ? 'Não foi possível concluir a busca simulada. Confira os critérios e tente novamente.'
-          : erro instanceof ErroProspeccaoHttp
-            ? erro.message
-            : 'Não foi possível concluir a busca pela API. Tente novamente.'
-        setBusca({ etapa: 'erro', mensagem })
-      }
+      console.error('[RadarLead] Falha na busca:', erro)
+      setBusca({
+        etapa: 'erro',
+        leads: [],
+        mensagem: String(erro?.message || 'Erro desconhecido')
+      })
     } finally {
-      if (idBusca === buscaAtual.current) buscaAtual.current = null
+      executando.current = false
     }
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
-      <h1 className="text-3xl font-bold tracking-tight text-marinho sm:text-4xl">
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+      <h1 className="text-3xl font-bold text-marinho">
         Perfil de Prospecção
       </h1>
+
       <p className="mt-3 text-sm text-suave">
-        {modo === 'simulado' && 'Dados simulados. A busca usa uma base fictícia.'}
-        {modo === 'http' && 'Busca pela API do RadarLead. No modo demo do servidor, os dados são fictícios.'}
-        {modo !== 'simulado' && modo !== 'http' && 'Modo de busca inválido. Verifique a configuração.'}
+        Busca de empresas por atividade econômica, porte e município.
+        Não utiliza geolocalização.
       </p>
-      {perfilInicial && (
-        <div className="mt-4">
-          <Link to="/perfis" className="inline-flex min-h-11 items-center font-semibold text-acao underline">Voltar aos perfis salvos</Link>
-          <p className="text-sm text-suave">Critérios carregados de {perfilInicial.nome}. Revise-os antes de buscar. A origem começa com a configuração do servidor.</p>
+
+      <section className="mt-6 rounded-xl border border-divisor bg-superficie p-5">
+        <h2 className="font-semibold text-marinho">
+          Empresa fictícia para apresentação
+        </h2>
+        <p className="mt-1 text-sm text-suave">
+          Opcional. Não exige CNPJ válido.
+        </p>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="text-sm">
+            Nome fictício
+            <input
+              className="mt-2 w-full rounded-lg border border-controle p-3"
+              value={nomeDemo}
+              onChange={e => setNomeDemo(e.target.value)}
+              placeholder="Frutaria Teste"
+            />
+          </label>
+
+          <label className="text-sm">
+            CNPJ fictício
+            <input
+              className="mt-2 w-full rounded-lg border border-controle p-3"
+              value={cnpjDemo}
+              onChange={e => setCnpjDemo(e.target.value)}
+              placeholder="00.000.000/0000-00"
+            />
+          </label>
         </div>
-      )}
+      </section>
+
       <FormularioPerfil
         perfilInicial={perfilInicial}
-        onBuscar={buscar}
         modo={modo}
-        associacao={modo === 'http' ? associacao : null}
-        onAlterar={invalidarBusca}
+        associacao={null}
+        onBuscar={buscar}
         buscando={busca.etapa === 'carregando'}
+        onAlterar={() => setBusca({ etapa: 'inicial', leads: [] })}
       />
-      <div role="status" className="text-sm text-acao">
-        {busca.etapa === 'carregando' && (
-          <p className="mt-4 rounded-lg border border-divisor bg-acao-suave px-4 py-3 font-medium">
-            Buscando empresas…
-          </p>
-        )}
-        {busca.etapa === 'concluida' && busca.execucao.leads.length === 0 && (
-          <span className="sr-only">Nenhuma empresa encontrada</span>
-        )}
-        {busca.etapa === 'concluida' && busca.execucao.leads.length > 0 && (
-          <span className="sr-only">Busca concluída. Resultados abaixo do formulário.</span>
-        )}
-      </div>
-      {busca.etapa === 'erro' && (
-        <p role="alert" className="mt-4 rounded-lg border border-erro/25 bg-erro-suave px-4 py-3 text-sm font-medium text-erro">
-          {busca.mensagem}
+
+      {busca.etapa === 'carregando' && (
+        <p role="status" className="mt-5 rounded-lg bg-acao-suave p-4">
+          Buscando empresas...
         </p>
       )}
+
+      {busca.etapa === 'erro' && (
+        <div role="alert" className="mt-5 rounded-lg border border-erro p-4 text-erro">
+          <strong>N?o foi poss?vel concluir a busca.</strong>
+          <p className="mt-2">{busca.mensagem}</p>
+        </div>
+      )}
+
       {busca.etapa === 'concluida' && (
-        <section aria-labelledby="titulo-resultados" className="mt-8 border-t border-divisor pt-6">
-          <h2 id="titulo-resultados" className="text-2xl font-semibold tracking-tight text-marinho">Resultados da busca</h2>
-          {busca.execucao.leads.length > 0 && (
-            <p className="mt-2 max-w-prose text-sm leading-relaxed text-suave">
-              A pontuação indica a compatibilidade com o perfil, sem estimar a chance de conversão.
-              Uma empresa pode ser elegível para a busca mesmo sem pontuar em todos os critérios.
-            </p>
-          )}
-          {busca.execucao.origem && (
-            <section aria-labelledby="titulo-origem-utilizada" className="mt-4 rounded-xl border border-divisor bg-superficie p-4 sm:p-5">
-              <h3 id="titulo-origem-utilizada" className="font-semibold text-marinho">Origem utilizada nesta prospecção</h3>
-              <dl className="mt-3 grid gap-3 text-sm wrap-anywhere sm:grid-cols-3">
-                <div>
-                  <dt className="font-medium text-suave">Latitude</dt>
-                  <dd>{formatoOrigem.format(busca.execucao.origem.latitude)}</dd>
-                </div>
-                <div>
-                  <dt className="font-medium text-suave">Longitude</dt>
-                  <dd>{formatoOrigem.format(busca.execucao.origem.longitude)}</dd>
-                </div>
-                <div>
-                  <dt className="font-medium text-suave">Raio utilizado</dt>
-                  <dd>{formatoOrigem.format(busca.execucao.origem.raio_km)} km</dd>
-                </div>
-              </dl>
-              <p className="mt-3 text-sm text-suave">O raio geográfico é independente do município-alvo do perfil.</p>
-            </section>
-          )}
-          <ListaResultados resultados={busca.execucao.leads} />
+        <section className="mt-8 border-t border-divisor pt-6">
+          <h2 className="text-2xl font-semibold text-marinho">
+            Resultados da busca
+          </h2>
+
+          <p className="mt-2 text-sm text-suave">
+            {busca.leads.length} empresas recomendadas.
+            A pontuação mede compatibilidade, não chance de conversão.
+          </p>
+
+          <ListaResultados resultados={busca.leads} />
         </section>
       )}
     </main>

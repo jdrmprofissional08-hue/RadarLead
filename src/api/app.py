@@ -62,6 +62,7 @@ def criar_app(
     repositorio: Repositorio,
     recomendador,
     origens_permitidas=ORIGENS_PADRAO,
+    fonte_empresas=None,
 ) -> Flask:
     """
     repositorio: qualquer implementação de Repositorio.
@@ -73,7 +74,7 @@ def criar_app(
     app.json.sort_keys = False
 
     perfis = ServicoPerfil(repositorio)
-    prospeccoes = ServicoProspeccao(repositorio, recomendador)
+    prospeccoes = ServicoProspeccao(repositorio, recomendador, fonte_empresas=fonte_empresas)
     trava = threading.RLock()
     origens = tuple(origens_permitidas)
 
@@ -174,6 +175,7 @@ def criar_app(
             servico = ServicoProspeccao(
                 repositorio,
                 com_origem(origem["latitude"], origem["longitude"], origem["raio_km"]),
+                fonte_empresas=fonte_empresas,
             )
 
         prospeccao = servico.executar(perfil.id)

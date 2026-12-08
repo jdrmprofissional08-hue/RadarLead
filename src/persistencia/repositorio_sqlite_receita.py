@@ -46,8 +46,6 @@ class RepositorioSQLiteReceita(RepositorioSQLite):
             situacao_cadastral=linha['situacao_cadastral'],
             natureza_juridica=linha['natureza_juridica'] if linha['natureza_juridica'] and linha['natureza_juridica'].isdigit() else None,
             capital_social=linha['capital_social'],
-            origem_localizacao='cep' if lat is not None and lon is not None else None,
-            precisao_localizacao='aproximada_cep' if lat is not None and lon is not None else None,
         )
 
     _CAMPOS = '''e.cnpj,e.razao_social,e.nome_fantasia,e.cnae_principal,e.porte,

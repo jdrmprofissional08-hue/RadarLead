@@ -30,3 +30,6 @@ dados_local/
 *.bak_receita
 
 .codex/
+*.bak_*
+*.sqlite3-wal
+*.sqlite3-shm

@@ -58,27 +58,17 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associ
   function enviar(evento) {
     evento.preventDefault()
     if (buscando) return
-    const resultado = validarPerfil({ nome, cnaes, porte, municipio, pesos })
-    const geografia = modo === 'http' ? validarOrigem(configuracaoOrigem, catalogo.dados) : { erros: {} }
-    const errosEnvio = { ...resultado.erros, ...geografia.erros }
+
+    const resultado = validarPerfil({
+      nome, cnaes, porte, municipio, pesos
+    })
+
+    const errosEnvio = resultado.erros || {}
     setErros(errosEnvio)
 
-    const ordemCampos = ['nome', 'cnae', 'porte', 'municipio', 'municipioOrigem', 'latitude', 'longitude', 'raio',
-      ...criterios.map(({ chave }) => chave), 'totalPesos']
-    const primeiroCampo = ordemCampos.find((campo) => errosEnvio[campo])
-    if (primeiroCampo) {
-      const campoFoco = primeiroCampo === 'totalPesos' ? 'peso_cnae' : primeiroCampo
-      const controle = evento.currentTarget.elements.namedItem(campoFoco)
-      const alternativa = primeiroCampo === 'municipioOrigem' && evento.currentTarget.querySelector('#modo-origem-municipio')
-      const erroPeso = primeiroCampo === 'totalPesos' || criterios.some(({ chave }) => chave === primeiroCampo)
-      const alvo = controle || alternativa || (erroPeso && evento.currentTarget.querySelector('#modo-pesos'))
-      alvo?.focus()
-      return
-    }
+    if (Object.keys(errosEnvio).length) return
 
-    onBuscar(geografia.origem
-      ? { ...resultado.perfilValidado, origem: geografia.origem }
-      : resultado.perfilValidado)
+    onBuscar(resultado.perfilValidado)
   }
 
   return (
@@ -156,19 +146,7 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associ
         </div>
       </div>
 
-      <OrigemProspeccao
-        modoHttp={modo === 'http'}
-        configuracao={configuracaoOrigem}
-        catalogo={catalogo}
-        atributosCampo={atributosCampo}
-        estiloCampo={estiloCampo}
-        renderizarErro={(campo) => <ErroCampo campo={campo} mensagem={erros[campo]} />}
-        onAlterar={(campo, valor) => {
-          setConfiguracaoOrigem((atual) => ({ ...atual, [campo]: valor }))
-          setErros((atuais) => ({ ...atuais, municipioOrigem: undefined, latitude: undefined, longitude: undefined, raio: undefined }))
-          onAlterar()
-        }}
-      />
+
 
       {perfilInicial && totalizarPesos(pesos) !== 100 && (
         <p role="status" className="text-sm font-medium text-erro">
@@ -193,15 +171,10 @@ export default function FormularioPerfil({ onBuscar, onAlterar, buscando, associ
         }}
       />
 
-      {modo === 'http' && (
-        <p id="aviso-gravacao-perfil" className="text-sm text-suave">
-          O perfil de cliente ideal descreve as empresas que você quer encontrar. Ao buscar empresas, a API cadastra
-          ou atualiza o perfil pelo nome informado.
-        </p>
-      )}
+      
       <button
         type="submit"
-        aria-describedby={modo === 'http' ? 'aviso-gravacao-perfil' : undefined}
+        
         disabled={buscando}
         className={`${estiloBotao} min-h-11 w-full bg-turquesa text-marinho hover:bg-turquesa/80 disabled:cursor-wait disabled:bg-acao-suave disabled:text-acao sm:w-auto`}
       >

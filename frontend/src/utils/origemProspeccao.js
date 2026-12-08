@@ -1,3 +1,11 @@
+// Pontos municipais aproximados, nao enderecos de empresas.
+const pontosGoConhecidos = {
+  '5208707': [-16.6799, -49.2550],
+  '5205109': [-18.1661, -47.9444],
+  '5201108': [-16.3281, -48.9530],
+  '5217401': [-17.3008, -48.2800],
+}
+
 export const origemInicial = {
   modo: 'servidor',
   municipioOrigem: '',
@@ -32,7 +40,7 @@ export function validarOrigem(configuracao, catalogo) {
   if (configuracao.modo === 'servidor') return { erros: {} }
 
   const municipal = configuracao.modo === 'municipio'
-  const ponto = catalogo?.[configuracao.municipioOrigem]
+  const ponto = catalogo?.[configuracao.municipioOrigem] ?? pontosGoConhecidos[configuracao.municipioOrigem]
   const pontoValido = coordenadasValidas(ponto)
   const [latitude, longitude] = municipal
     ? (pontoValido ? ponto : [])

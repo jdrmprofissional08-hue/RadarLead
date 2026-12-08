@@ -11,6 +11,26 @@ const link = 'inline-flex min-h-11 items-center font-semibold text-acao underlin
 const data = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const rotulos = { concluida: 'Concluída', em_andamento: 'Em andamento', erro: 'Erro' }
 
+function IdentificacaoDemo({ id }) {
+  let empresa = null
+  try {
+    empresa = JSON.parse(
+      localStorage.getItem(`radarlead:demo:${id}`) || 'null'
+    )
+  } catch {
+    return null
+  }
+
+  if (!empresa || (!empresa.nome && !empresa.cnpj)) return null
+
+  return (
+    <p className="mt-2 text-sm text-suave">
+      Empresa fict?cia: {empresa.nome || 'Sem nome'}
+      {empresa.cnpj ? ` ? ${empresa.cnpj}` : ''}
+    </p>
+  )
+}
+
 function DadosExecucao({ execucao }) {
   return (
     <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
@@ -37,6 +57,7 @@ function ResultadosHistorico({ perfilId, perfis }) {
               </h2>
               <p className="break-words text-suave">{perfis.find(({ id }) => id === execucao.perfil_id)?.nome ?? `Perfil #${execucao.perfil_id}`}</p>
               <DadosExecucao execucao={execucao} />
+              <IdentificacaoDemo id={execucao.id} />
             </li>
           ))}
         </ol>
@@ -97,6 +118,7 @@ function Detalhe({ id }) {
       {execucao && (
         <>
           <DadosExecucao execucao={execucao} />
+          <IdentificacaoDemo id={execucao.id} />
           <section aria-labelledby="perfil-atual" className="mt-5 rounded-xl border border-divisor bg-superficie p-4">
             <h2 id="perfil-atual" className="break-words text-xl font-semibold text-marinho">Perfil atual: {execucao.perfil.nome}</h2>
             <p className="mt-2 text-sm text-suave">Estes são os critérios atuais do perfil. A API preserva os resultados da execução e pode retornar critérios alterados depois da busca.</p>

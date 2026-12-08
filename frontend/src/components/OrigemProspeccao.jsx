@@ -42,13 +42,14 @@ export default function OrigemProspeccao({ modoHttp, configuracao, catalogo, onA
               <p className="text-xs text-suave">Fonte das coordenadas: IBGE — Localidades do Brasil.</p>
               {catalogo.etapa === 'carregando' && <p role="status">Carregando catálogo local…</p>}
               {catalogo.etapa === 'erro' && (
-                <>
-                  <p role="alert" className="text-sm text-erro">{catalogo.mensagem} Siga as instruções de geração local no README do frontend ou informe coordenadas manualmente.</p>
-                  <button type="button" onClick={catalogo.tentarNovamente}
-                    className="min-h-11 rounded-lg border border-controle px-3 text-sm font-semibold">Tentar carregar novamente</button>
-                </>
+                <p className="text-sm text-suave">
+                  Catalogo completo nao instalado. Pontos aproximados
+                  disponiveis para Goiania, Catalao, Anapolis e Pires do Rio.
+                  Para outros municipios, use coordenadas manuais
+                  ou a configuracao do servidor.
+                </p>
               )}
-              {catalogo.etapa === 'pronto' && (
+              {(catalogo.etapa === 'pronto' || catalogo.etapa === 'erro') && (
                 <PesquisaMunicipio atributos={atributosCampo('municipioOrigem', 'municipioOrigem-ajuda')}
                   estiloCampo={estiloCampo} codigo={configuracao.municipioOrigem}
                   rotulo="Município de origem" rotuloLista="Sugestões de municípios de origem"

@@ -74,7 +74,26 @@ def montar_app(ambiente=None, demo: bool = False):
         historico_csv=ambiente.get("RADARLEAD_HISTORICO_CSV"),
         k=int(ambiente.get("RADARLEAD_KNN_K", "3")),
     )
-    return criar_app(repositorio, recomendador, origens)
+    fonte_empresas = None
+
+    if (
+        not demo
+        and ambiente.get("RADARLEAD_SQLITE_PATH")
+        and ambiente.get("RADARLEAD_RECEITA_SQLITE_PATH")
+    ):
+        from src.servicos.fonte_empresas_cep_v2 import FonteEmpresasCepV2
+        fonte_empresas = FonteEmpresasCepV2(
+            repositorio,
+            limite=int(ambiente.get('RADARLEAD_CANDIDATAS', '150')),
+            consultas=int(ambiente.get('RADARLEAD_CEP_V2_POR_BUSCA', '5')),
+        )
+
+    return criar_app(
+        repositorio,
+        recomendador,
+        origens,
+        fonte_empresas=fonte_empresas,
+    )
 
 
 def main(argv=None) -> int:
