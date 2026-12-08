@@ -99,6 +99,7 @@ class RecomendadorHibrido(Recomendador):
         for empresa in empresas:
             normalizada = self.knn._preparar_empresa(empresa)
             normalizada["porte"] = int(normalizada["porte"])
+            normalizada["cnaes_secundarios"] = list(empresa.get("cnaes_secundarios") or [])
             empresas_normalizadas.append(normalizada)
 
         perfil_normalizado = dict(perfil)

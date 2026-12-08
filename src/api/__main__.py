@@ -29,6 +29,17 @@ from src.excecoes import PersistenciaError, RadarLeadError
 def montar_repositorio(ambiente=None):
     ambiente = os.environ if ambiente is None else ambiente
     url = ambiente.get("RADARLEAD_MYSQL_URL")
+    caminho_sqlite = ambiente.get("RADARLEAD_SQLITE_PATH")
+    if url and caminho_sqlite:
+        raise PersistenciaError("Configure MySQL OU SQLite, não ambos")
+    if caminho_sqlite:
+        caminho_receita = ambiente.get("RADARLEAD_RECEITA_SQLITE_PATH")
+        if caminho_receita:
+            from src.persistencia.repositorio_sqlite_receita import RepositorioSQLiteReceita
+            return RepositorioSQLiteReceita(caminho_sqlite, caminho_receita)
+        from src.persistencia.repositorio_sqlite import RepositorioSQLite
+        return RepositorioSQLite(caminho_sqlite)
+
     if url:
         from src.persistencia.conexao_mysql import GerenciadorConexaoMySQL
         from src.persistencia.repositorio_mysql import RepositorioMySQL
@@ -56,7 +67,13 @@ def montar_app(ambiente=None, demo: bool = False):
     origens = ambiente.get("RADARLEAD_CORS_ORIGENS")
     origens = tuple(o.strip() for o in origens.split(",") if o.strip()) if origens else ORIGENS_PADRAO
 
-    recomendador = RecomendadorDoProjeto(Fornecedor.do_ambiente(ambiente))
+    from src.api.recomendador_treinado import RecomendadorTreinado
+    recomendador = RecomendadorTreinado(
+        Fornecedor.do_ambiente(ambiente),
+        modo=ambiente.get("RADARLEAD_MODELO", "conteudo").strip().lower(),
+        historico_csv=ambiente.get("RADARLEAD_HISTORICO_CSV"),
+        k=int(ambiente.get("RADARLEAD_KNN_K", "3")),
+    )
     return criar_app(repositorio, recomendador, origens)
 
 
