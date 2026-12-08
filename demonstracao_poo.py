@@ -143,6 +143,13 @@ print("l1 == l2   :", l1 == l2, "(__eq__ do dataclass compara os campos)")
 print("l3 < l1    :", l3 < l1, "(__lt__ compara a pontuação)")
 print("sorted(...):", [x.razao_social for x in sorted([l3, l1], reverse=True)], "(ordena sem passar chave)")
 pausa()
+conexao = abrir_conexao()
+try:
+    gravar_dados(conexao)      
+except ValueError:
+    print("Dado inválido")   
+finally:
+    conexao.close()     
 
 # ---------------------------------------------------------------------------
 secao(7, "EXCEÇÕES: hierarquia própria, try/except/else/finally, raise ... from",
