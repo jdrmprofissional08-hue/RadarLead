@@ -1,3 +1,19 @@
+<!-- DOCUMENTACAO_MUNICIPAL_RADARLEAD -->
+
+## Modo atual de demonstração — Top 5 municipal
+
+O RadarLead utiliza classificação heurística por CNAE, porte e município para recomendar até cinco empresas reais importadas da Receita Federal.
+
+Este é o fluxo principal da demonstração local. O KNN e a geolocalização permanecem como componentes alternativos ou históricos do projeto.
+
+Documentação atualizada:
+
+- [Arquitetura e funcionamento](docs/MODO_MUNICIPAL_ATUAL.md)
+- [Plano de testes](docs/testes/VALIDACAO_MODO_MUNICIPAL.md)
+- [Roteiro de apresentação](docs/apresentacao/DEMONSTRACAO_TOP5.md)
+
+---
+
 # RadarLead
 RadarLead é um sistema inteligente de prospecção comercial desenvolvido para identificar potenciais clientes (leads) de acordo com o perfil de produtos ou serviços oferecidos por uma empresa.  A aplicação integra dados empresariais da BrasilAPI (CNPJ e CEP), geolocalização e um classificador desenvolvido em Python para analisar a compatibilidade
 
