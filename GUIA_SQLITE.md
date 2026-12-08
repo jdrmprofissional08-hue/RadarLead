@@ -1,67 +1,191 @@
-# RadarLead — SQLite local (frutaria, marketing e TI)
+# RadarLead — Banco de Dados SQLite
 
-Este pacote é um **patch local de desenvolvimento**, preparado em 07/12/2026
-com base nos arquivos públicos da branch `main` de
-`https://github.com/jdrmprofissional08-hue/RadarLead`.
-O GitHub não aceitou a criação de uma branch pela integração. **Nada foi
-alterado no repositório remoto.**
+## 1. Visão geral
 
-## Instalação (Windows / PyCharm)
+O RadarLead utiliza SQLite como solução de persistência local
+para a demonstração de prospecção comercial.
 
-1. Abra o projeto RadarLead no PyCharm e abra o terminal PowerShell **na raiz do projeto**.
-2. Extraia este ZIP numa pasta qualquer, por exemplo `C:\Users\voce\Downloads\radarlead_sqlite_patch`.
-3. No terminal do projeto execute (adapte o caminho):
-   ```powershell
-   python "C:\Users\voce\Downloads\radarlead_sqlite_patch\aplicar_patch.py"
-   ```
-4. Crie a base de teste **fictícia**:
-   ```powershell
-   python -m scripts.popular_sqlite_demo
-   ```
-5. Escolha o SQLite em vez do MySQL e inicie a API:
-   ```powershell
-   Remove-Item Env:RADARLEAD_MYSQL_URL -ErrorAction SilentlyContinue
-   $env:RADARLEAD_SQLITE_PATH = "dados_local/radarlead_demo.sqlite3"
-   $env:RADARLEAD_RAIO_KM = "20"  # alterar de acordo com os testes
-   python -m src.api
-   ```
-6. Em outro terminal, inicie o frontend existente:
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
+O sistema integra dados empresariais da Receita Federal,
+perfis de prospecção e um algoritmo de classificação por
+CNAE, porte empresarial e município.
 
-## Testes
+## 2. Organização dos bancos
 
-```powershell
-python -m unittest discover -s tests -p "testes_*sqlite.py" -v
-python -m unittest discover -s tests -p "testes_segmentos_principais.py" -v
-```
+O projeto utiliza dois arquivos SQLite independentes.
 
-Após cadastrar/abrir as três configurações de prospecção pré-semeadas, a
-API lê as empresas cadastradas no SQLite, faz filtro de CNAE e de empresa ativa,
-e usa o **mesmo** classificador do projeto (50% segmento, 25% porte, 25%
-município), com limite geográfico de até 350 km. A função de pré-seleção é
-uma consulta SQL verdadeira ao banco, não `resultadosSimulados.js`.
+### Base empresarial
 
-## Importante
+`dados_local/receita_real.sqlite3`
 
-- O MySQL continua como banco principal da disciplina; o SQLite é somente um
-  ambiente de testes local para bases pequenas.
-- O script só cria uma base nova. Não apaga um arquivo SQLite existente.
-- Os CNPJs, empresas, coordenadas e nomes de teste são **inteiramente fictícios**.
-  Os nomes não comprovam potencial comercial real nem capacidade de contratação.
-- Perfis existentes são preservados no MySQL. Esta base usa uma empresa usuária
-  fictícia com **três produtos/perfis** para demonstrar os três ramos.
-- O sugestor de CNAEs também foi adaptado para os três segmentos de exemplo.
-- O algoritmo continua classificando CNAEs explícitos. Uma futura evolução
-  poderá oferecer CNAEs relacionados, hierarquia de afinidade comercial e notas
-  de interesse baseadas em características comerciais verificáveis.
-- A implementação carrega o estado em memória para validações e regrava as
-  tabelas em cada alteração. Não é recomendada para milhões de empresas nem
-  acesso simultâneo de vários processos.
-- Ao voltar ao MySQL, remova `$env:RADARLEAD_SQLITE_PATH` e configure
-  `RADARLEAD_MYSQL_URL` normalmente.
-- O script de instalação cria `src/api/__main__.py.bak_sqlite` antes da alteração.
-- Se o PyCharm iniciar pela configuração **Run/Debug**, confirme que a variável `RADARLEAD_MYSQL_URL` também não está definida nessa configuração.
+Armazena dados de empresas importados da Receita Federal.
+
+Principais tabelas:
+
+- empresa_receita
+- empresa_receita_cnae
+- receita_metadados
+- receita_cep_cache
+
+Os registros incluem CNPJ, razão social, CNAE principal,
+CNAEs secundários, porte, município e situação cadastral.
+
+### Base operacional
+
+`dados_local/radarlead_perfis_reais.sqlite3`
+
+Armazena informações operacionais, incluindo:
+
+- Perfis comerciais
+- Dados de empresas usuárias
+- Produtos e serviços
+- Histórico de prospecções
+- Leads recomendados
+
+Os dois bancos são mantidos localmente e não são incluídos
+no repositório Git.
+
+## 3. Importação dos dados
+
+Os registros empresariais são obtidos dos dados abertos
+do Cadastro Nacional da Pessoa Jurídica da Receita Federal.
+
+O módulo responsável pela importação está em:
+
+`scripts/receita_importar.py`
+
+A importação processa os dados empresariais,
+aplica filtros e armazena os registros selecionados no SQLite.
+
+A atualização dos dados depende da competência dos arquivos
+oficiais utilizados.
+
+## 4. Consulta e classificação
+
+A prospecção utiliza os seguintes critérios:
+
+- CNAE principal ou secundário compatível
+- Porte empresarial desejado
+- Município-alvo identificado pelo código IBGE
+
+Os pesos padrão são:
+
+| Critério | Pontuação |
+|---|---:|
+| CNAE | 50 |
+| Porte | 25 |
+| Município | 25 |
+| Total | 100 |
+
+Os pesos podem ser personalizados, respeitando o total de 100.
+
+Empresas do mesmo município recebem a pontuação integral
+do critério municipal.
+
+O modo principal de demonstração não utiliza geolocalização,
+distância ou consulta de coordenadas por CEP.
+
+## 5. Ranking comercial
+
+O recomendador organiza as empresas por compatibilidade.
+
+Em caso de empate, considera:
+
+1. CNAE principal antes do secundário.
+2. Ordem dos CNAEs selecionados.
+3. Presença e valor do capital social declarado.
+4. CNPJ como critério final de desempate.
+
+O sistema apresenta até cinco empresas por prospecção.
+
+A pontuação mede compatibilidade cadastral e não
+probabilidade de conversão comercial.
+
+## 6. Inicialização do backend
+
+No PowerShell, a partir da raiz do projeto:
+
+    Remove-Item Env:RADARLEAD_MYSQL_URL -ErrorAction SilentlyContinue
+
+    $env:RADARLEAD_SQLITE_PATH = "dados_local/radarlead_perfis_reais.sqlite3"
+    $env:RADARLEAD_RECEITA_SQLITE_PATH = "dados_local/receita_real.sqlite3"
+    $env:RADARLEAD_LOCALIZACAO = "municipio"
+    $env:RADARLEAD_MODELO = "conteudo"
+    $env:RADARLEAD_CEP_V2_POR_BUSCA = "0"
+
+    python -m src.api
+
+O backend é disponibilizado normalmente na porta 8000.
+
+## 7. Inicialização do frontend
+
+Em outro terminal:
+
+    cd frontend
+    npm.cmd ci
+    npm.cmd run dev
+
+O endereço local é informado pelo Vite.
+
+## 8. Testes
+
+Na raiz do projeto:
+
+    python -m compileall -q src scripts tests
+
+    python -m unittest discover -s tests -p "testes_repositorio_sqlite.py" -v
+
+    python -m unittest discover -s tests -p "testes_receita_importacao.py" -v
+
+    python -m unittest discover -s tests -p "testes_segmentos_principais.py" -v
+
+Para verificar a compilação do frontend:
+
+    npm.cmd --prefix frontend run build
+
+## 9. Integração com Programação Orientada a Objetos
+
+O backend utiliza classes e interfaces responsáveis
+pela separação das regras de negócio e persistência.
+
+Arquivos principais:
+
+- src/persistencia/repositorio.py
+- src/persistencia/repositorio_sqlite.py
+- src/persistencia/repositorio_sqlite_receita.py
+- src/servicos/servico_prospeccao.py
+- src/Recomendadores/recomendador_municipal.py
+- src/dominio/empresa.py
+- src/dominio/perfil.py
+- src/dominio/lead.py
+
+A arquitetura permite utilizar diferentes implementações
+de persistência sem alterar toda a lógica de negócio.
+
+## 10. MySQL e PostgreSQL
+
+O projeto também possui implementações de persistência
+com MySQL e PostgreSQL.
+
+O MySQL permanece disponível para a disciplina de
+Sistemas de Banco de Dados e sua documentação específica
+está em `docs/banco_mysql.md`.
+
+O SQLite é utilizado na demonstração local atual.
+
+## 11. Limitações
+
+- Os cadastros podem estar desatualizados.
+- A base local depende dos dados importados.
+- O ranking considera o conjunto de candidatas consultado.
+- Capital social não representa faturamento.
+- A pontuação não estima a probabilidade de contratação.
+- O modo atual é uma heurística baseada em regras.
+- O KNN não participa da classificação municipal apresentada.
+
+## 12. Documentação complementar
+
+- docs/MODO_MUNICIPAL_ATUAL.md
+- docs/testes/VALIDACAO_MODO_MUNICIPAL.md
+- docs/apresentacao/DEMONSTRACAO_TOP5.md
+- docs/contrato_api.md
+- docs/banco_mysql.md

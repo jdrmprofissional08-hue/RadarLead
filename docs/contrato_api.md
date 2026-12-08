@@ -1,4 +1,16 @@
-# Contrato da API HTTP do RadarLead — v1.1
+## Modo municipal — funcionamento atual
+
+O endpoint `POST /api/prospeccoes` recebe nome do perfil, CNAEs, porte, município IBGE e pesos.
+
+O modo `RADARLEAD_LOCALIZACAO=municipio` não exige coordenadas ou raio geográfico.
+
+A pontuação considera CNAE, porte e correspondência municipal. Os pesos devem somar 100.
+
+O recomendador municipal retorna até cinco leads. A resposta inclui a lista `leads` e informações da prospecção.
+
+Os recursos de geolocalização documentados abaixo pertencem a outros modos da API.
+
+---# Contrato da API HTTP do RadarLead — v1.1
 
 v1.1 acrescenta empresa usuária, produtos, `produto_id` no perfil e `origem` na prospecção. O que já existia na v1.0 não mudou.
 
