@@ -58,7 +58,7 @@ pausa()
 
 # ---------------------------------------------------------------------------
 secao(2, "ENCAPSULAMENTO (validação ao criar e ao alterar)",
-      "__post_init__ e __setattr__ em src/dominio/perfil.py e lead.py")
+      "__post_init__ , __setattr__ e atributos protegidos em src/dominio/perfil.py e lead.py")
 for descricao, acao in [
     ("criar Perfil sem CNAE", lambda: Perfil("X", [], 3, "5208707")),
     ("criar Perfil com porte 2 (só vale 0,1,3,5)", lambda: Perfil("X", ["6204000"], 2, "5208707")),
@@ -77,6 +77,19 @@ try:
 except RadarLeadError as erro:
     print("atualizar_pesos(60, 20, 10) ->", type(erro).__name__, "(soma 90, objeto continua válido)")
 pausa()
+
+#outra secao
+    def __init__(
+        self,
+        repositorio: Repositorio,
+        recomendador,
+        fonte_empresas: Optional[Callable[[Perfil], list[Empresa]]] = None,
+        limite_leads: int = 25,
+    ):
+        self._repositorio = repositorio
+        self._recomendador = recomendador
+        self._fonte_empresas = fonte_empresas
+        self._limite_leads = limite_leads
 
 # ---------------------------------------------------------------------------
 secao(3, "HERANÇA (3 níveis) e super()", "src/dominio/entidade.py; super().__post_init__() nas classes")
