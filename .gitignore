@@ -17,4 +17,19 @@ __pycache__/
 
 # Sistema operacional
 .DS_Store
-Thumbs.db
+Thumbs.db.codex/
+
+# SQLite local (não versionar bancos de teste)
+dados_local/
+*.sqlite3
+*.sqlite
+*.db
+*.bak_sqlite
+
+# Bases locais de dados reais e backups
+*.bak_receita
+
+.codex/
+*.bak_*
+*.sqlite3-wal
+*.sqlite3-shm

@@ -8,6 +8,8 @@ Fluxo de executar(perfil_id):
     5. salva e devolve a Prospeccao.
 """
 
+import os
+
 from typing import Callable, Optional
 
 from src.dominio.empresa import Empresa
@@ -45,6 +47,15 @@ class ServicoProspeccao:
         recomendacoes = self._recomendar(empresas, perfil)
         leads = self._criar_leads(recomendacoes, self._limite_leads)
 
+        if os.environ.get("RADARLEAD_GEO_DEMO_MUNICIPIO") == "1":
+            for lead in leads:
+                if lead.distancia_km is not None:
+                    lead.justificativas.append(
+                        "Distancia aproximada por CEP ou municipio; "
+                        "nao representa o endereco exato da empresa."
+                    )
+
+
         prospeccao = Prospeccao(
             perfil_id=perfil.id,
             leads=leads,
@@ -72,10 +83,70 @@ class ServicoProspeccao:
     # --- passos internos -----------------------------------------------
 
     def _obter_empresas(self, perfil: Perfil) -> list[Empresa]:
-        if self._fonte_empresas is not None:
-            return list(self._fonte_empresas(perfil))
+        # CIDADES_SEM_CEP: nenhuma consulta externa.
+        if os.environ.get("RADARLEAD_LOCALIZACAO") == "municipio":
+            if hasattr(self._repositorio, "buscar_candidatas"):
+                empresas = list(self._repositorio.buscar_candidatas(perfil, limite=1500))
+            else:
+                empresas = list(self._repositorio.listar_empresas())
+            print(f"[RadarLead/Cidades] {len(empresas)} candidatas. Cidade IBGE: {perfil.municipio_alvo_ibge}")
+            return empresas
+        # Usa a fonte configurada; se necessario, consulta a Receita.
+        real = hasattr(self._repositorio, "_arquivo_receita")
 
-        return self._repositorio.listar_empresas()
+        if self._fonte_empresas is not None:
+            empresas = list(self._fonte_empresas(perfil))
+        elif real:
+            empresas = self._repositorio.buscar_candidatas(
+                perfil, limite=150
+            )
+        else:
+            empresas = self._repositorio.listar_empresas()
+
+        if real and not empresas:
+            empresas = self._repositorio.buscar_candidatas(
+                perfil, limite=150
+            )
+
+        # Fallback exclusivamente para demonstracao local.
+        if real and os.environ.get(
+            "RADARLEAD_GEO_DEMO_MUNICIPIO", "0"
+        ) == "1":
+            pontos = {
+                "5205109": (-18.1661, -47.9444),
+                "5208707": (-16.6799, -49.2550),
+                "5201108": (-16.3281, -48.9530),
+                "5217401": (-17.3008, -48.2800),
+            }
+
+            aproximadas = 0
+
+            for empresa in empresas:
+                if (
+                    empresa.latitude is not None
+                    and empresa.longitude is not None
+                ):
+                    continue
+
+                ponto = pontos.get(str(empresa.municipio_ibge))
+
+                if ponto is not None:
+                    empresa.latitude, empresa.longitude = ponto
+                    aproximadas += 1
+
+            com_geo = sum(
+                e.latitude is not None
+                and e.longitude is not None
+                for e in empresas
+            )
+
+            print(
+                f"[RadarLead] {len(empresas)} candidatas | "
+                f"{com_geo} localizadas | "
+                f"{aproximadas} referencias municipais aplicadas"
+            )
+
+        return empresas
 
     def _recomendar(self, empresas: list[Empresa], perfil: Perfil) -> list:
         try:

@@ -7,7 +7,6 @@ const numero = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 export default function CriteriosSalvos({ perfil, produtos = [] }) {
   const municipio = municipiosPorCodigo.get(perfil.municipio_alvo_ibge)
   const porte = portesPerfil.find(({ codigo }) => codigo === perfil.porte_desejado)
-  const produto = produtos.find(({ id }) => id === perfil.produto_id)
   const campos = [
     ['CNAEs', perfil.cnaes_desejados.map((codigo) => {
       const cnae = cnaesPorCodigo.get(codigo)
@@ -16,7 +15,6 @@ export default function CriteriosSalvos({ perfil, produtos = [] }) {
     ['Porte', porte?.rotulo ?? `Código ${perfil.porte_desejado}`],
     ['Município-alvo', municipio ? `${municipio.nome} (${municipio.uf})` : perfil.municipio_alvo_ibge],
     ['Pesos', criterios.map(({ chave, rotulo }) => `${rotulo} ${numero.format(perfil[chave])}`).join(' · ')],
-    ['Produto', produto?.nome ?? (perfil.produto_id === null ? 'Sem produto associado' : `Produto #${perfil.produto_id}`)],
   ]
   if (perfil.capital_minimo > 0) campos.push(['Capital mínimo', numero.format(perfil.capital_minimo)])
 

@@ -1,4 +1,14 @@
-# Banco MySQL do RadarLead: acesso compartilhado e importação
+## Persistência utilizada na demonstração atual
+
+O RadarLead utiliza SQLite com dois bancos locais: cadastro empresarial da Receita Federal e persistência operacional de perfis e histórico.
+
+O modo municipal classifica empresas por CNAE, porte e município IBGE, retornando até cinco resultados.
+
+O MySQL permanece como implementação alternativa para a disciplina de Sistemas de Banco de Dados.
+
+As instruções abaixo documentam especificamente o ambiente MySQL.
+
+---# Banco MySQL do RadarLead: acesso compartilhado e importação
 
 Há dois jeitos de usar o banco:
 

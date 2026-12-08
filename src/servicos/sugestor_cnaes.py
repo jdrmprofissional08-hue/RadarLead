@@ -61,6 +61,11 @@ def _normalizar_texto(texto: str) -> str:
 
 def sugerir_cnaes_por_modelo(descricao: str, limite: int = 8) -> list[dict]:
     """Retorna sugestões de CNAEs potenciais para o modelo de negócio informado."""
+    from src.servicos.segmentos_principais import sugestoes_segmentos_principais
+    predefinidas = sugestoes_segmentos_principais(descricao, limite)
+    if predefinidas:
+        return predefinidas
+
     texto = _normalizar_texto(descricao)
     if not texto.strip():
         return []

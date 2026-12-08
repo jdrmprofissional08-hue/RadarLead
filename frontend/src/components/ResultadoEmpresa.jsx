@@ -1,107 +1,104 @@
 import { municipiosPorCodigo } from '../utils/pesquisaMunicipio.js'
 
-const formatoPontos = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits: 21 })
-const formatoDistancia = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
-const indisponivel = 'Não informado'
-const rotulosPorte = new Map([[1, 'ME'], [3, 'EPP'], [5, 'Demais']])
-const rotulosStatus = new Map([
-  ['novo', 'Novo'],
-  ['contatado', 'Contatado'],
-  ['convertido', 'Convertido'],
-  ['descartado', 'Descartado'],
-])
+const numero = new Intl.NumberFormat('pt-BR', {
+  maximumFractionDigits: 2
+})
 
-const rotulosOrigemGeo = new Map([
-  ['cep', 'CEP'],
-  ['municipio_centroide', 'Centróide municipal'],
-  ['informada', 'Informada'],
-])
-const rotulosPrecisaoGeo = new Map([
-  ['exata', 'exata'],
-  ['aproximada_cep', 'aproximada (CEP)'],
-  ['aproximada_municipio', 'aproximada (município)'],
-])
+const portes = {
+  1: 'Microempresa',
+  3: 'Empresa de pequeno porte',
+  5: 'Demais empresas'
+}
 
-export default function ResultadoEmpresa({ empresa }) {
-  const municipio = municipiosPorCodigo.get(empresa.municipio_ibge)
-  const cnae = empresa.cnae_principal?.replace(/^(\d{4})(\d)(\d{2})$/, '$1-$2/$3')
-  const cnpjFormatado = empresa.cnpj?.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
-  const { pontuacao, distancia_km, origem_localizacao, precisao_localizacao } = empresa
-  const pontuacaoFinita = Number.isFinite(pontuacao)
-  const naFaixa = pontuacaoFinita && pontuacao >= 0 && pontuacao <= 100
-  const pontos = pontuacaoFinita ? formatoPontos.format(pontuacao) : indisponivel
+function mostrarCnae(valor) {
+  const c = String(valor || '')
+  return c.length === 7
+    ? `${c.slice(0,4)}-${c.slice(4,5)}/${c.slice(5)}`
+    : (c || 'Não informado')
+}
+
+function mostrarCnpj(valor) {
+  const c = String(valor || '')
+  return c.length === 14
+    ? `${c.slice(0,2)}.${c.slice(2,5)}.${c.slice(5,8)}/${c.slice(8,12)}-${c.slice(12)}`
+    : (c || 'Não informado')
+}
+
+export default function ResultadoEmpresa({ empresa = {}, posicao }) {
+  const cidade = municipiosPorCodigo.get(
+    String(empresa.municipio_ibge || '')
+  )
+
+  const motivos = Array.isArray(empresa.justificativas)
+    ? empresa.justificativas
+    : []
+
+  const pontos = Number(empresa.pontuacao)
+  const nota = Number.isFinite(pontos)
+    ? numero.format(pontos)
+    : 'Não informada'
 
   return (
-    <article className="rounded-xl border border-divisor bg-superficie p-4 shadow-xs sm:p-5">
-      <header className="space-y-3">
-        <h3 className="min-w-0 text-xl font-semibold wrap-anywhere text-marinho">
-          {empresa.razao_social || 'Empresa sem nome informado'}
-        </h3>
-        <div className="space-y-2 rounded-lg bg-acao-suave px-3 py-2.5 text-acao">
-          <p className="text-sm font-semibold wrap-anywhere">
-            Pontuação de compatibilidade: {pontos}{naFaixa ? ' de 100 pontos' : ''}
+    <article className="min-w-0 overflow-hidden rounded-2xl border border-divisor bg-superficie p-4 shadow-xs sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-acao">
+            Prioridade de contato #{posicao}
           </p>
-          {naFaixa && (
-            <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-superficie ring-1 ring-controle">
-              <div className="h-full bg-acao" style={{ width: `${pontuacao}%` }} />
-            </div>
-          )}
-          {pontuacaoFinita && !naFaixa && <p className="text-sm">Valor fora da faixa esperada de 0 a 100 pontos.</p>}
-        </div>
-      </header>
 
-      <dl className="mt-3 grid gap-2 wrap-anywhere rounded-lg bg-fundo px-3 py-2.5 text-sm sm:grid-cols-3">
-        {cnpjFormatado && (
-          <div>
-            <dt className="mb-0.5 font-medium text-suave">CNPJ</dt>
-            <dd>{cnpjFormatado}</dd>
-          </div>
-        )}
-        <div>
-          <dt className="mb-0.5 font-medium text-suave">CNAE principal</dt>
-          <dd>{cnae || indisponivel}</dd>
+          <h3 className="mt-1 break-words text-lg font-bold leading-snug text-marinho">
+            {String(empresa.razao_social || 'Empresa sem nome')}
+          </h3>
+
+          <p className="mt-1 break-all text-sm text-suave">
+            CNPJ: {mostrarCnpj(empresa.cnpj)}
+          </p>
         </div>
-        <div>
-          <dt className="mb-0.5 font-medium text-suave">Porte</dt>
-          <dd>{empresa.porte_descricao || (rotulosPorte.get(empresa.porte) ?? indisponivel)}</dd>
+
+        <div className="shrink-0 rounded-xl bg-acao-suave px-4 py-2 text-center text-acao">
+          <div className="text-xl font-bold">{nota}/100</div>
+          <div className="text-xs">Compatibilidade</div>
         </div>
-        {empresa.status && (
-          <div>
-            <dt className="mb-0.5 font-medium text-suave">Status</dt>
-            <dd>{rotulosStatus.get(empresa.status) ?? empresa.status}</dd>
-          </div>
-        )}
-        <div>
-          <dt className="mb-0.5 font-medium text-suave">Município</dt>
-          <dd>{municipio ? `${municipio.nome} (${municipio.uf})` : empresa.municipio_ibge || indisponivel}</dd>
+      </div>
+
+      <dl className="mt-4 grid min-w-0 grid-cols-1 gap-3 rounded-xl bg-fundo p-3 text-sm sm:grid-cols-3">
+        <div className="min-w-0">
+          <dt className="text-xs text-suave">CNAE principal</dt>
+          <dd className="break-words font-semibold">
+            {mostrarCnae(empresa.cnae_principal)}
+          </dd>
         </div>
-        {Number.isFinite(distancia_km) && distancia_km >= 0 && (
-          <div>
-            <dt className="mb-0.5 font-medium text-suave">Distância em linha reta</dt>
-            <dd>{formatoDistancia.format(distancia_km)} km</dd>
-          </div>
-        )}
-        {origem_localizacao && (
-          <div>
-            <dt className="mb-0.5 font-medium text-suave">Localização</dt>
-            <dd>
-              {rotulosOrigemGeo.get(origem_localizacao) ?? origem_localizacao}
-              {precisao_localizacao ? ` — ${rotulosPrecisaoGeo.get(precisao_localizacao) ?? precisao_localizacao}` : ''}
-            </dd>
-          </div>
-        )}
+
+        <div className="min-w-0">
+          <dt className="text-xs text-suave">Porte</dt>
+          <dd className="break-words font-semibold">
+            {empresa.porte_descricao || portes[empresa.porte] || 'Não informado'}
+          </dd>
+        </div>
+
+        <div className="min-w-0">
+          <dt className="text-xs text-suave">Município</dt>
+          <dd className="break-words font-semibold">
+            {cidade
+              ? `${cidade.nome} (${cidade.uf})`
+              : (empresa.municipio_ibge || 'Não informado')}
+          </dd>
+        </div>
       </dl>
 
-      <h4 className="mt-4 text-sm font-semibold">Por que esta empresa foi recomendada?</h4>
-      {empresa.justificativas?.length > 0 ? (
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-suave">
-          {empresa.justificativas.map((justificativa, indice) => (
-            <li key={indice} className="whitespace-pre-wrap wrap-anywhere">{justificativa}</li>
+      <details className="mt-3 rounded-lg border border-divisor p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-acao">
+          Ver pontuação e critérios de desempate
+        </summary>
+
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-suave">
+          {motivos.map((texto, indice) => (
+            <li key={indice} className="break-words">
+              {String(texto)}
+            </li>
           ))}
         </ul>
-      ) : (
-        <p className="mt-1 text-sm text-suave">Nenhuma justificativa informada</p>
-      )}
+      </details>
     </article>
   )
 }

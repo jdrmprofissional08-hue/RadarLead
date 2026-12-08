@@ -1,4 +1,4 @@
-import { LogOut, Radar } from 'lucide-react'
+import { Radar } from 'lucide-react'
 import { NavLink } from 'react-router'
 
 export default function MenuPrincipal() {
@@ -12,7 +12,6 @@ export default function MenuPrincipal() {
         <ul className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-auto">
           {[
             { caminho: '/', rotulo: 'Início' },
-            { caminho: '/minha-empresa', rotulo: 'Minha empresa' },
             { caminho: '/perfil', rotulo: 'Perfil de Prospecção' },
             { caminho: '/perfis', rotulo: 'Perfis salvos' },
             { caminho: '/historico', rotulo: 'Histórico' },
@@ -27,20 +26,7 @@ export default function MenuPrincipal() {
               </NavLink>
             </li>
           ))}
-          <li title="Disponível quando houver autenticação" className="sm:ml-auto">
-            <button
-              type="button"
-              disabled
-              aria-describedby="aviso-sair"
-              className="inline-flex cursor-not-allowed items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-white/70"
-            >
-              <LogOut aria-hidden="true" className="size-4 shrink-0" />
-              Sair
-            </button>
-            <span id="aviso-sair" className="sr-only">
-              Disponível quando houver autenticação
-            </span>
-          </li>
+
         </ul>
       </nav>
     </header>
