@@ -92,13 +92,26 @@ pausa()
 # ---------------------------------------------------------------------------
 secao(4, "CLASSES ABSTRATAS E INTERFACES (ABC / abstractmethod)",
       "EntidadeDominio, Repositorio (persistencia/repositorio.py), Recomendador (Recomendadores/base.py)")
-for classe in (EntidadeDominio, Repositorio, Recomendador):
-    try:
-        classe()
-    except TypeError as erro:
-        print(f"  {classe.__name__}() -> TypeError: {str(erro)[:78]}...")
-print("Métodos abstratos de EntidadeDominio:", sorted(EntidadeDominio.__abstractmethods__))
-pausa()
+
+from abc import ABC, abstractmethod
+class Repositorio(ABC):
+
+    # --- Perfis ------------------------------------------------------------
+
+    @abstractmethod
+    def salvar_perfil(self, perfil: Perfil) -> Perfil:
+        """Grava o perfil. Sem id: cria e atribui um id. Com id: atualiza.
+
+        Levanta PerfilNaoEncontradoError se o id informado não existir.
+        """
+
+    @abstractmethod
+    def buscar_perfil(self, perfil_id: int) -> Perfil:
+        """Devolve o perfil ou levanta PerfilNaoEncontradoError."""
+
+    @abstractmethod
+    def listar_perfis(self) -> list[Perfil]:
+        """Todos os perfis, em ordem de cadastro."""
 
 # ---------------------------------------------------------------------------
 secao(5, "POLIMORFISMO E SOBRESCRITA (override)",
