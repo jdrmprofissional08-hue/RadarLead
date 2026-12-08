@@ -118,9 +118,12 @@ secao(5, "POLIMORFISMO E SOBRESCRITA (override)",
       "to_dict/identidade/resumo em cada entidade; RepositorioMemoria/Json; Recomendador")
 empresa = Empresa("11222333000181", "Alfa Sistemas Ltda", "6204000", 3, "5208707")
 prospeccao = Prospeccao(perfil_id=1, leads=[lead])
-print("Mesma chamada str(x), cada classe responde do seu jeito:")
-for entidade in (perfil, empresa, lead, prospeccao):
-    print(f"  {type(entidade).__name__:11} identidade={entidade.identidade!s:16} -> {entidade}")
+print("Mesma chamada entidade.resumo(), cada classe responde do seu jeito:")
+for entidade in (perfil, empresa, lead, prospeccao):  # 'entidade' é só o nome da variável do loop
+    print(f"  {type(entidade).__name__:11} resumo()    -> {entidade.resumo()}") ####
+    print(f"  {'':11} identidade -> {entidade.identidade}")
+print("\n(O str(entidade) usa o resumo() de cada classe: EntidadeDominio.__str__ chama self.resumo())")
+print("Cada classe escreveu o seu resumo(): veja src/dominio/perfil.py, empresa.py, lead.py e prospeccao.py")
 print("\nMesmo código, dois repositórios diferentes (interface Repositorio):")
 pasta = tempfile.mkdtemp()
 for repo in (RepositorioMemoria(), RepositorioJson(Path(pasta) / "dados.json")):
