@@ -14,6 +14,53 @@ Documentação atualizada:
 
 ---
 
+<!-- RADARLEAD_README_ATUAL_2026 -->
+## Funcionamento atual do RadarLead
+
+O RadarLead utiliza dados reais de CNPJ importados da Receita Federal para um banco SQLite local.
+
+A demonstracao principal utiliza classificacao heuristica por CNAE, porte e municipio IBGE, com pesos configuraveis.
+
+| Componente | Implementacao atual |
+|---|---|
+| Frontend | React e Vite |
+| API | Flask |
+| Dados empresariais | SQLite da Receita Federal |
+| Perfis e historico | SQLite operacional |
+| Classificacao | Heuristica ponderada |
+| Resultados | Top 5 empresas |
+| Localizacao | Municipio IBGE, sem GPS |
+| KNN | Implementacao alternativa |
+| MySQL e PostgreSQL | Persistencia alternativa |
+
+### Pontuacao
+
+Score = peso_CNAE*C + peso_porte*P + peso_municipio*M
+
+Os pesos padrao sao 50, 25 e 25. Empates sao resolvidos por CNAE principal, ordem dos CNAEs, capital social cadastrado e CNPJ.
+
+A pontuacao indica compatibilidade cadastral, nao probabilidade de conversao.
+
+### Inicializacao
+
+Configure RADARLEAD_SQLITE_PATH e RADARLEAD_RECEITA_SQLITE_PATH conforme GUIA_SQLITE.md.
+Defina RADARLEAD_LOCALIZACAO=municipio e RADARLEAD_MODELO=conteudo.
+
+Backend: python -m src.api
+
+Frontend: npm.cmd --prefix frontend run dev
+
+### Documentacao complementar
+
+- [SQLite](GUIA_SQLITE.md)
+- [KNN e classificacao](GUIA_RECEITA_KNN.md)
+- [Contrato da API](docs/contrato_api.md)
+- [MySQL](docs/banco_mysql.md)
+
+As secoes seguintes descrevem a arquitetura completa, incluindo componentes e modos alternativos.
+
+---
+
 # RadarLead
 
 Sistema inteligente de prospecção comercial B2B desenvolvido na disciplina de **Programação Orientada a Objetos** do Bacharelado em Inteligência Artificial da **Universidade Federal de Catalão (UFCAT)**, sob orientação do Prof. Dr. Márcio de Souza Dias.
